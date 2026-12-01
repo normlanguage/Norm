@@ -1,0 +1,42 @@
+package std.test.serialization.write_path
+
+import std.json.JsonException
+import std.json.toJson
+import std.serialization.Serializable
+import std.testing.Test
+import std.testing.expectedOutputLines
+import std.yaml.YamlException
+import std.yaml.toYaml
+
+@Serializable()
+value Payload {
+  Map<String, List<Double>> scores
+}
+
+@Test(types: [JsonException.class, YamlException.class], functions: [toJson.function, toYaml.function])
+Void preservesNestedWriteFailurePath() {
+  Double zero = 0.0
+  Map<String, List<Double>> scores = Map<>()
+  scores.put(key: "first", value: [3.0])
+  scores.put(key: "broken", value: [1.0, zero / zero])
+  Payload payload = Payload(scores: scores)
+  try {
+    payload.toJson()
+  } catch JsonException error {
+    printLine(error.code)
+    printLine(error.path)
+  }
+  try {
+    payload.toYaml()
+  } catch YamlException error {
+    printLine(error.code)
+    printLine(error.path)
+  }
+  expectedOutputLines([
+    "NORM-JSON-NUMBER",
+    "$.scores.broken[1]",
+    "NORM-YAML-NUMBER",
+    "$.scores.broken[1]"
+  ])
+}
+
