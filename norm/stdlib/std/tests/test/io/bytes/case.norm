@@ -30,3 +30,14 @@ Void bytesTest() {
   resource.close()
   expectedOutputLines(["4", "111", "114", "78", "closed"])
 }
+
+@Test(types: [Bytes.class])
+Void unsignedArrayFromSliceIsIndependent() {
+  Bytes content = bytes(values: [255, 0, 127, 128, 129, 254, 255])
+  Bytes slice = content.slice(start: 1, length: 6).slice(start: 1, length: 4)
+  var values = slice.toArray()
+  require(condition: values == [127, 128, 129, 254], message: "unsigned values honor nested offsets")
+  values[1] = 7
+  require(condition: slice.toArray() == [127, 128, 129, 254], message: "array changes leave bytes intact")
+  require(condition: content.slice(start: 7, length: 0).toArray().size() == 0, message: "empty tail")
+}

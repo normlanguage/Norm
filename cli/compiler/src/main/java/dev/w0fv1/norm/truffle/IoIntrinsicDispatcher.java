@@ -13,6 +13,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 final class IoIntrinsicDispatcher {
+  private static final Integer[] UNSIGNED_BYTE_VALUES = new Integer[256];
+
+  static {
+    for (int index = 0; index < UNSIGNED_BYTE_VALUES.length; index++) {
+      UNSIGNED_BYTE_VALUES[index] = index;
+    }
+  }
+
   private IoIntrinsicDispatcher() {}
 
   static IntrinsicOperation resolve(IntrinsicId intrinsic) {
@@ -110,10 +118,13 @@ final class IoIntrinsicDispatcher {
 
   private static RuntimeValues.ArrayValue toArray(Object value, CoreType type) {
     if (type == null) throw new IllegalStateException("byte array runtime type is unavailable");
-    byte[] storage = bytes(value).toArray();
-    java.util.ArrayList<Object> values = new java.util.ArrayList<>(storage.length);
-    for (byte item : storage) values.add(Byte.toUnsignedInt(item));
-    return new RuntimeValues.ArrayValue(type, values);
+    ByteSequence sequence = bytes(value);
+    byte[] storage = sequence.storage();
+    int start = sequence.offset();
+    return new RuntimeValues.ArrayValue(
+        type,
+        sequence.size(),
+        index -> UNSIGNED_BYTE_VALUES[Byte.toUnsignedInt(storage[start + index])]);
   }
 
   private static RuntimeValues.OpaqueValue join(

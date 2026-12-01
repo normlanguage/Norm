@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.IntFunction;
 
 final class RuntimeValues {
 
@@ -803,6 +804,11 @@ final class RuntimeValues {
     ArrayValue(CoreType type, List<Object> values) {
       this.type = type;
       this.values = RuntimeCollections.list(values);
+    }
+
+    ArrayValue(CoreType type, int size, IntFunction<Object> valueAt) {
+      this.type = type;
+      this.values = RuntimeCollections.list(size, valueAt);
     }
   }
 
