@@ -1,5 +1,6 @@
 package dev.w0fv1.norm.truffle;
 
+import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -38,6 +39,17 @@ final class RuntimeCollections {
     void commit(Object selected) {
       replace.accept(value, (T) selected);
     }
+  }
+
+  static <E> List<E> copiedList(List<E> source, Function<E, E> copy) {
+    return new StatefulList<>(copyElements(source, copy));
+  }
+
+  @TruffleBoundary
+  static <E> List<E> copyElements(List<E> source, Function<E, E> copy) {
+    var result = new ArrayList<E>(source.size());
+    for (E value : source) result.add(copy.apply(value));
+    return result;
   }
 
   static <E> List<E> list(Collection<E> values) {

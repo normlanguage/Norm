@@ -275,8 +275,8 @@ final class RuntimeValues {
   @TruffleBoundary
   static Object copy(Object value) {
     return switch (value) {
-      case ArrayValue array -> new ArrayValue(array.type, copyList(array.values));
-      case ListValue list -> new ListValue(list.type, copyList(list.values));
+      case ArrayValue array -> new ArrayValue(array);
+      case ListValue list -> new ListValue(list);
       case MapValue map -> {
         MapValue result = new MapValue(map.type);
         map.values.forEach((key, item) -> mapPut(result, key.value, item));
@@ -758,13 +758,6 @@ final class RuntimeValues {
     }
   }
 
-  @TruffleBoundary
-  private static List<Object> copyList(List<Object> values) {
-    List<Object> result = new ArrayList<>(values.size());
-    values.forEach(value -> result.add(copy(value)));
-    return result;
-  }
-
   private static boolean equalLists(List<Object> left, List<Object> right) {
     if (left.size() != right.size()) return false;
     for (int index = 0; index < left.size(); index++) {
@@ -800,6 +793,11 @@ final class RuntimeValues {
     final CoreType type;
     final List<Object> values;
 
+    private ArrayValue(ArrayValue source) {
+      this.type = source.type;
+      this.values = RuntimeCollections.copiedList(source.values, RuntimeValues::copy);
+    }
+
     ArrayValue(CoreType type, List<Object> values) {
       this.type = type;
       this.values = RuntimeCollections.list(values);
@@ -809,6 +807,11 @@ final class RuntimeValues {
   static final class ListValue extends ContainerValue {
     final CoreType type;
     final List<Object> values;
+
+    private ListValue(ListValue source) {
+      this.type = source.type;
+      this.values = RuntimeCollections.copiedList(source.values, RuntimeValues::copy);
+    }
 
     ListValue(CoreType type) {
       this(type, new ArrayList<>());
@@ -1076,7 +1079,7 @@ final class RuntimeValues {
       this.enumName = Objects.requireNonNull(enumName, "enumName");
       this.variantKey = Objects.requireNonNull(variantKey, "variantKey");
       if (variantKey.isBlank()) throw new IllegalArgumentException("variant key must not be blank");
-      this.payload = List.copyOf(copyList(payload));
+      this.payload = List.copyOf(RuntimeCollections.copyElements(payload, RuntimeValues::copy));
       this.annotations = annotations;
     }
 
