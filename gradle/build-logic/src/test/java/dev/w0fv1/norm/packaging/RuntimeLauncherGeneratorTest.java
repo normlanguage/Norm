@@ -17,6 +17,41 @@ final class RuntimeLauncherGeneratorTest {
   @TempDir Path directory;
 
   @Test
+  void regeneratesBundledLaunchersWithAnExplicitSharedModulePath() throws Exception {
+    Path original = directory.resolve("original");
+    Path shared = directory.resolve("shared");
+    RuntimeLauncherGenerator.generate(
+        original,
+        RuntimeLauncherGenerator.JavaRuntime.BUNDLED,
+        "dev.w0fv1.norm",
+        "dev.w0fv1.norm.cli.Main",
+        List.of("--add-modules=java.se"));
+
+    RuntimeLauncherGenerator.main(
+        new String[] {
+          "from-descriptor",
+          original.resolve("launcher.json").toString(),
+          shared.toString(),
+          "lib",
+          "../../shared/lib"
+        });
+
+    assertTrue(
+        Files.readString(original.resolve("norm")).contains("--module-path \"$APP_HOME/lib\""));
+    assertTrue(
+        Files.readString(shared.resolve("norm"))
+            .contains(
+                "--add-modules=java.se --module-path \"$APP_HOME/lib:$APP_HOME/../../shared/lib\""));
+    assertTrue(
+        Files.readString(shared.resolve("norm.bat"))
+            .contains(
+                "--add-modules=java.se --module-path \"%APP_HOME%\\lib;%APP_HOME%\\..\\..\\shared\\lib\""));
+    assertEquals(
+        Files.readString(original.resolve("launcher.json")),
+        Files.readString(shared.resolve("launcher.json")));
+  }
+
+  @Test
   void bundledLauncherUsesItsPrivateRuntimeAndPreservesDescriptor() throws Exception {
     RuntimeLauncherGenerator.generate(
         directory.resolve("bundled"),

@@ -3,13 +3,16 @@ package dev.w0fv1.norm.packaging;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 public final class RuntimeLauncherGenerator {
   public enum JavaRuntime {
@@ -20,6 +23,25 @@ public final class RuntimeLauncherGenerator {
   private RuntimeLauncherGenerator() {}
 
   public static void main(String[] arguments) throws IOException {
+    if (arguments.length >= 4 && arguments[0].equals("from-descriptor")) {
+      var descriptor =
+          JsonParser.parseString(Files.readString(Path.of(arguments[1]))).getAsJsonObject();
+      var moduleEntry = descriptor.get("module").getAsString().split("/", 2);
+      if (moduleEntry.length != 2)
+        throw new IllegalArgumentException("Launcher descriptor requires a module and main class");
+      var jvmArguments = new ArrayList<String>();
+      descriptor
+          .getAsJsonArray("jvmArguments")
+          .forEach(value -> jvmArguments.add(value.getAsString()));
+      generate(
+          Path.of(arguments[2]),
+          JavaRuntime.BUNDLED,
+          moduleEntry[0],
+          moduleEntry[1],
+          jvmArguments,
+          Arrays.asList(arguments).subList(3, arguments.length));
+      return;
+    }
     if (arguments.length < 4)
       throw new IllegalArgumentException(
           "Expected runtime source, output directory, module, main class and JVM arguments");
@@ -34,6 +56,28 @@ public final class RuntimeLauncherGenerator {
   public static void generate(
       Path output, JavaRuntime runtime, String module, String mainClass, List<String> jvmArguments)
       throws IOException {
+    generate(output, runtime, module, mainClass, jvmArguments, List.of("lib"));
+  }
+
+  private static void generate(
+      Path output,
+      JavaRuntime runtime,
+      String module,
+      String mainClass,
+      List<String> jvmArguments,
+      List<String> modulePaths)
+      throws IOException {
+    if (modulePaths.isEmpty()
+        || modulePaths.stream()
+            .anyMatch(path -> path.startsWith("/") || !path.matches("[A-Za-z0-9._/-]+")))
+      throw new IllegalArgumentException(
+          "Module paths must be shell-safe paths relative to APP_HOME");
+    String shellModulePath =
+        modulePaths.stream().map(path -> "$APP_HOME/" + path).collect(Collectors.joining(":"));
+    String windowsModulePath =
+        modulePaths.stream()
+            .map(path -> "%APP_HOME%\\" + path.replace('/', '\\'))
+            .collect(Collectors.joining(";"));
     if (module.isBlank() || mainClass.isBlank())
       throw new IllegalArgumentException("Module and main class must be nonempty");
     if (jvmArguments.stream().anyMatch(value -> value.isBlank() || value.matches(".*\\s.*")))
@@ -51,7 +95,9 @@ public final class RuntimeLauncherGenerator {
             + "APP_HOME=$(CDPATH= cd -- \"$(dirname -- \"$0\")/..\" && pwd)\n"
             + shellJava
             + prefix
-            + "--module-path \"$APP_HOME/lib\" --module "
+            + "--module-path \""
+            + shellModulePath
+            + "\" --module "
             + moduleEntry
             + " \"$@\"\n";
     Path unix = output.resolve("norm");
@@ -69,7 +115,9 @@ public final class RuntimeLauncherGenerator {
             + "set \"APP_HOME=%~dp0..\"\n"
             + windowsJava
             + prefix
-            + "--module-path \"%APP_HOME%\\lib\" --module "
+            + "--module-path \""
+            + windowsModulePath
+            + "\" --module "
             + moduleEntry
             + " %*\n";
     Files.writeString(
