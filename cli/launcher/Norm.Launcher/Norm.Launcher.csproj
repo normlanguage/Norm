@@ -8,6 +8,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
     <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
     <StripSymbols>true</StripSymbols>
     <AssemblyName>norm</AssemblyName>
     <RootNamespace>Norm.Launcher</RootNamespace>
