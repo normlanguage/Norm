@@ -8,12 +8,22 @@ import java.nio.file.StandardCopyOption;
 
 public final class FilePublication {
   public static void publish(Path source, Path destination) throws IOException {
+    publish(
+        destination,
+        pending ->
+            Files.copy(
+                source,
+                pending,
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.COPY_ATTRIBUTES));
+  }
+
+  public static void publish(Path destination, Writer writer) throws IOException {
     Path target = destination.toAbsolutePath().normalize();
     Files.createDirectories(target.getParent());
     Path pending = Files.createTempFile(target.getParent(), ".norm-publish-", ".part");
     try {
-      Files.copy(
-          source, pending, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+      writer.write(pending);
       try {
         Files.move(
             pending, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -29,6 +39,11 @@ public final class FilePublication {
       throw failure;
     }
     Files.deleteIfExists(pending);
+  }
+
+  @FunctionalInterface
+  public interface Writer {
+    void write(Path pending) throws IOException;
   }
 
   private FilePublication() {}

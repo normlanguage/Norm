@@ -1,6 +1,5 @@
 package dev.w0fv1.norm.build;
 
-import dev.w0fv1.norm.application.TemporaryDirectory;
 import dev.w0fv1.norm.platform.jdk.FilePublication;
 import dev.w0fv1.norm.value.Sha256Digest;
 import java.io.IOException;
@@ -28,23 +27,23 @@ final class WindowsApplicationExecutable {
     if (!Files.isRegularFile(payload)) throw new IOException("application bundle is unavailable");
     Path parent = output.getParent();
     if (parent == null) throw new IOException("application executable has no parent directory");
-    Files.createDirectories(parent);
-    try (var workspace = new TemporaryDirectory()) {
-      Path temporary = workspace.path().resolve("application.part");
-      Files.copy(template, temporary, StandardCopyOption.REPLACE_EXISTING);
-      if (subsystem == WindowsSubsystem.WINDOWED) subsystem.apply(temporary);
-      long length = Files.size(payload);
-      byte[] digest = HexFormat.of().parseHex(Sha256Digest.compute(payload).value());
-      try (OutputStream stream =
-          Files.newOutputStream(temporary, java.nio.file.StandardOpenOption.APPEND)) {
-        Files.copy(payload, stream);
-        stream.write(ByteBuffer.allocate(Long.BYTES).putLong(length).array());
-        stream.write(digest);
-        stream.write(MAGIC);
-      }
-      FilePublication.publish(temporary, output);
-      return output;
-    }
+
+    FilePublication.publish(
+        output,
+        temporary -> {
+          Files.copy(template, temporary, StandardCopyOption.REPLACE_EXISTING);
+          if (subsystem == WindowsSubsystem.WINDOWED) subsystem.apply(temporary);
+          long length = Files.size(payload);
+          byte[] digest = HexFormat.of().parseHex(Sha256Digest.compute(payload).value());
+          try (OutputStream stream =
+              Files.newOutputStream(temporary, java.nio.file.StandardOpenOption.APPEND)) {
+            Files.copy(payload, stream);
+            stream.write(ByteBuffer.allocate(Long.BYTES).putLong(length).array());
+            stream.write(digest);
+            stream.write(MAGIC);
+          }
+        });
+    return output;
   }
 
   private static Path normalize(Path path) {
