@@ -140,11 +140,11 @@ final class DeclarationCatalog {
   }
 
   Syntax.AggregateDecl ownerOf(Syntax.FunctionDecl method) {
-    for (Syntax.Program program : programs) {
-      for (Syntax.AggregateDecl declaration : program.aggregates()) {
-        if (declaration.methods().stream().anyMatch(candidate -> candidate == method)) {
-          return declaration;
-        }
+    Syntax.Program program = owner(method);
+    if (program == null) return null;
+    for (Syntax.AggregateDecl declaration : program.aggregates()) {
+      for (Syntax.FunctionDecl candidate : declaration.methods()) {
+        if (candidate == method) return declaration;
       }
     }
     return null;

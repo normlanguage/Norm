@@ -1,14 +1,44 @@
 package dev.w0fv1.norm.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.w0fv1.norm.source.SourceFile;
 import dev.w0fv1.norm.testing.NormTestKit;
+import dev.w0fv1.norm.value.CompilationScope;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 final class MethodDeclarationCompilerTest {
+  @Test
+  void resolvesMethodOwnersInTheDeclaringSourceByIdentity() {
+    var firstSource =
+        SourceFile.of(
+            Path.of("first.norm"), "class First { Integer count() { 1 } } Integer count() { 2 }");
+    var secondSource =
+        SourceFile.of(
+            Path.of("second.norm"), "class Second { Integer count() { 1 } } Integer count() { 2 }");
+    var first = SourceParser.parse(firstSource).syntax();
+    var second = SourceParser.parse(secondSource).syntax();
+    var catalog =
+        new DeclarationCatalog(
+            List.of(first, second),
+            Set.of(),
+            CompilationScope.anonymous(List.of(firstSource, secondSource)));
+    for (var program : List.of(first, second)) {
+      var aggregate = program.aggregates().getFirst();
+      assertSame(aggregate, catalog.ownerOf(aggregate.methods().getFirst()));
+      assertNull(catalog.ownerOf(program.functions().getFirst()));
+    }
+
+    var reparsed = SourceParser.parse(firstSource).syntax().aggregates().getFirst();
+    assertNull(catalog.ownerOf(reparsed.methods().getFirst()));
+  }
+
   @Test
   void compilesProviderOwnedMethodsAsDeclarations() {
     var result =
