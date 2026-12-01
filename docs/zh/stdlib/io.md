@@ -22,6 +22,10 @@ Bytes tail = content.slice(start: 1, length: 3)
 
 Java Binding 返回的 `java.io.InputStream` 和 `java.io.OutputStream` 分别投影为 `InputStream` 与 `OutputStream`。两者实现上述字节协议与 `Resource`，传回 JAR API 时保持同一宿主对象。
 
+## Base64
+
+`encodeBase64UrlUnpadded(content:)` 将 `Bytes` 编码为无填充的 RFC 4648 URL 安全 Base64。 [Source](https://github.com/normlanguage/Norm/blob/main/norm/stdlib/std/io/base64.norm)
+
 ## 文本编码
 
 `encodeText(text:, encoding:)` 和 `decodeText(content:, encoding:)` 提供严格 UTF-8 转换。非法输入抛出 `TextException`。
