@@ -14,7 +14,8 @@ import java.util.Objects;
 
 final class WindowsApplicationExecutable {
   public static final byte[] MAGIC =
-      "NORMAPP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+      dev.w0fv1.norm.value.ApplicationBundleFormat.EXECUTABLE_MAGIC.getBytes(
+          java.nio.charset.StandardCharsets.US_ASCII);
 
   Path write(Path launcher, Path bundle, Path destination, WindowsSubsystem subsystem)
       throws IOException {
