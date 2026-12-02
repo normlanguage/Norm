@@ -1,0 +1,59 @@
+package std.test.json.integer_decoding
+
+import std.json.JsonException
+import std.json.fromJson
+import std.testing.Test
+import std.text.repeat
+import std.yaml.YamlException
+import std.yaml.fromYaml
+
+@Test(functions: [fromJson.function])
+Void decodesShortAndFullWidthIntegerTokens() {
+  Array<Integer> values = "[-0,999999999,1000000000,-99999999,-100000000,2147483647,-2147483648]".fromJson<Array<Integer>>()
+  require(condition: values == [0, 999999999, 1000000000, -99999999, -100000000, 2147483647, -2147483648], message: "Integer widths")
+
+  Array<Long> longs = "[999999999999999999,1000000000000000000,-99999999999999999,-100000000000000000,9223372036854775807,-9223372036854775808]".fromJson<Array<Long>>()
+  require(condition: longs[0].toString() == "999999999999999999" && longs[1].toString() == "1000000000000000000", message: "positive Long widths")
+  require(condition: longs[2].toString() == "-99999999999999999" && longs[3].toString() == "-100000000000000000", message: "negative Long widths")
+  require(condition: longs[4].toString() == "9223372036854775807" && longs[5].toString() == "-9223372036854775808", message: "Long bounds")
+}
+
+@Test(types: [JsonException.class], functions: [fromJson.function])
+Void preservesIntegerFailureDiagnostics() {
+  for String source : ["[1,2147483648]", "[1,-2147483649]", "[1,1.0]", "[1,1e2]"] {
+    try {
+      source.fromJson<Array<Integer>>()
+      require(condition: false, message: "invalid Integer accepted")
+    } catch JsonException error {
+      require(condition: error.code == "NORM-JSON-NUMBER" && error.message == "Integer is out of range", message: "Integer failure")
+      require(condition: error.path == "$[1]" && error.offset == 0 && error.line == 1 && error.column == 1, message: "Integer location")
+    }
+  }
+  for String source : ["[1,9223372036854775808]", "[1,-9223372036854775809]", "[1,1e2]"] {
+    try {
+      source.fromJson<Array<Long>>()
+      require(condition: false, message: "invalid Long accepted")
+    } catch JsonException error {
+      require(condition: error.code == "NORM-JSON-NUMBER" && error.message == "Long is out of range", message: "Long failure")
+      require(condition: error.path == "$[1]" && error.offset == 0 && error.line == 1 && error.column == 1, message: "Long location")
+    }
+  }
+  try {
+    "[1,\"2\"]".fromJson<Array<Integer>>()
+    require(condition: false, message: "quoted Integer accepted")
+  } catch JsonException error {
+    require(condition: error.code == "NORM-JSON-TYPE" && error.path == "$[1]", message: "quoted Integer failure")
+  }
+}
+
+@Test(types: [YamlException.class], functions: [fromYaml.function])
+Void retainsYamlIntegerOverflowDiagnostics() {
+  require(condition: "[-0, 123]".fromYaml<Array<Integer>>() == [0, 123], message: "valid YAML integers")
+  String huge = "[1, " + repeat(value: "9", count: 1001) + "]"
+  try {
+    huge.fromYaml<Array<Integer>>()
+    require(condition: false, message: "overlong YAML Integer accepted")
+  } catch YamlException error {
+    require(condition: error.code == "NORM-YAML-NUMBER" && error.path == "$[1]", message: "YAML overflow")
+  }
+}
