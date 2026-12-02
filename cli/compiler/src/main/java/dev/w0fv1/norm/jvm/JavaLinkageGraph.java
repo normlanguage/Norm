@@ -1,7 +1,6 @@
 package dev.w0fv1.norm.jvm;
 
 import dev.w0fv1.norm.core.CanonicalWriter;
-import dev.w0fv1.norm.value.DirectedGraphComponents;
 import dev.w0fv1.norm.value.Sha256Digest;
 import java.io.IOException;
 import java.lang.module.ModuleReference;
@@ -43,6 +42,18 @@ record JavaLinkageGraph(
       Map<Member, Integer> members,
       List<String> parents,
       String content) {}
+
+  JavaLinkageLayout layout() {
+    return new JavaLinkageLayout(
+        nodes.stream()
+            .map(node ->
+                new JavaLinkageLayout.Node(
+                    node.path(), node.classes().keySet(), node.content(), node.modules()))
+            .toList(),
+        owners,
+        components,
+        edges);
+  }
 
   static JavaLinkageGraph scan(List<Path> paths, List<String> moduleRoots) throws IOException {
     var selected = JavaModulePath.select(paths, moduleRoots);
@@ -173,14 +184,10 @@ record JavaLinkageGraph(
           if (target != null && target != index) edges.get(index).add(target);
         }
     }
-    var dependencies =
-        edges.stream()
-            .map(targets -> targets.stream().mapToInt(Integer::intValue).sorted().toArray())
-            .toList();
     return new JavaLinkageGraph(
         List.copyOf(nodes),
         Map.copyOf(owners),
-        DirectedGraphComponents.compute(dependencies, ignored -> true, () -> {}),
+        JavaLinkageLayout.components(edges),
         edges.stream().map(Set::copyOf).toList());
   }
 

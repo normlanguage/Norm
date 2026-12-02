@@ -17,7 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
+import java.util.TreeSet;
 
 final class JavaRealmPool implements AutoCloseable {
   private final Map<String, Entry> entries = new LinkedHashMap<>();
@@ -44,10 +44,14 @@ final class JavaRealmPool implements AutoCloseable {
   synchronized ViewLoader open(
       List<Path> paths,
       List<String> moduleRoots,
-      java.util.Optional<RevisionResources.Lease> assets)
+      java.util.Optional<RevisionResources.Lease> assets,
+      java.util.Optional<JavaLinkageLayout> prepared)
       throws IOException {
     if (closed) throw new IllegalStateException("Java realm is closed");
-    JavaLinkageGraph graph = JavaLinkageGraph.scan(paths, moduleRoots);
+    JavaLinkageLayout graph =
+        prepared.isPresent()
+            ? prepared.orElseThrow()
+            : JavaLinkageGraph.scan(paths, moduleRoots).layout();
     var components = new LinkedHashMap<Integer, Component>();
     var ownership = new ArrayList<RevisionResources.Lease>();
     var selected = new ArrayList<Component>();
@@ -64,7 +68,7 @@ final class JavaRealmPool implements AutoCloseable {
               dependencies.put(dependency.identity(), dependency);
             }
           }
-        var classes = new TreeMap<String, JavaLinkageGraph.Type>();
+        var classes = new TreeSet<String>();
         var sources = new LinkedHashSet<Path>();
         var modules = new ArrayList<java.lang.module.ModuleReference>();
         var writer =
@@ -76,11 +80,11 @@ final class JavaRealmPool implements AutoCloseable {
           var node = graph.nodes().get(member);
           writer.writeString(node.content());
           sources.add(node.path());
-          classes.putAll(node.classes());
+          classes.addAll(node.classes());
           modules.addAll(node.modules());
         }
         writer.writeInt(classes.size());
-        classes.keySet().forEach(writer::writeString);
+        classes.forEach(writer::writeString);
         writer.writeInt(dependencies.size());
         dependencies.keySet().stream().sorted().forEach(writer::writeString);
         String identity = Sha256Digest.compute(writer.toByteArray()).value();
@@ -106,7 +110,7 @@ final class JavaRealmPool implements AutoCloseable {
           var loader =
               new ComponentLoader(
                   urls(paths.stream().filter(sources::contains).toList()),
-                  Set.copyOf(classes.keySet()),
+                  Set.copyOf(classes),
                   Map.copyOf(linkedClasses));
           ModuleLayer layer;
           try {
@@ -149,8 +153,7 @@ final class JavaRealmPool implements AutoCloseable {
                           .toList()));
           ownership.add(resources);
           component =
-              new Component(
-                  identity, loader, resources.source(), Set.copyOf(classes.keySet()), layer);
+              new Component(identity, loader, resources.source(), Set.copyOf(classes), layer);
           loader.component = component;
           entries.put(identity, new Entry(component, retiredComponents));
         }

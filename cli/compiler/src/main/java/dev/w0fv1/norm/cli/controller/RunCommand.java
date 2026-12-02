@@ -81,7 +81,11 @@ final class RunCommand implements Command {
           context =
               context.withApplicationDirectory(
                   Path.of(executable).toAbsolutePath().normalize().getParent());
-        dev.w0fv1.norm.runtime.PreparedApplication.read(bundle).execute(bundle, context);
+        dev.w0fv1.norm.runtime.PreparedApplication.read(bundle)
+            .execute(
+                bundle,
+                context,
+                executable == null || executable.isBlank() ? null : Path.of(executable));
         return context.exitCode();
       }
       var cache =

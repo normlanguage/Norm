@@ -37,6 +37,7 @@ Jetty、独立 Vaadin Todo、Spring Web + Vaadin 分别测量首次运行、重�
 ## 实现入口
 
 - [PreparedApplication](../../../cli/compiler/src/main/java/dev/w0fv1/norm/runtime/PreparedApplication.java)：JVM 制品与源码快速路径共用的执行入口。
+- [PreparedJavaLayout](../../../cli/compiler/src/main/java/dev/w0fv1/norm/jvm/PreparedJavaLayout.java) 与 [PreparedJavaLayoutTest](../../../cli/compiler/src/test/java/dev/w0fv1/norm/jvm/PreparedJavaLayoutTest.java)：JVM EXE 的 Java 链接布局及其验证边界。
 - [ApplicationProgramPlan](../../../cli/compiler/src/main/java/dev/w0fv1/norm/application/ApplicationProgramPlan.java)：JVM 与 Native 共用的可达性和调用保留计划。
 - [PreparedApplicationCache](../../../cli/compiler/src/main/java/dev/w0fv1/norm/application/PreparedApplicationCache.java)：输入索引先于执行制品读取，模块重新求值与缓存主体独立失效。
 - [DirectoryArtifactCache](../../../cli/compiler/src/main/java/dev/w0fv1/norm/core/store/DirectoryArtifactCache.java) 与 [DirectoryArtifactCacheTest](../../../cli/compiler/src/test/java/dev/w0fv1/norm/core/store/DirectoryArtifactCacheTest.java)：应用文件的原子发布、进程持有、容量回收和损坏修复。

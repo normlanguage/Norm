@@ -41,7 +41,11 @@ public record Sha256Digest(String value) {
     return fromBytes(algorithm().digest(Objects.requireNonNull(content, "content")));
   }
 
-  static MessageDigest algorithm() {
+  public byte[] bytes() {
+    return java.util.HexFormat.of().parseHex(value);
+  }
+
+  public static MessageDigest algorithm() {
     try {
       return MessageDigest.getInstance("SHA-256");
     } catch (NoSuchAlgorithmException exception) {
@@ -49,7 +53,7 @@ public record Sha256Digest(String value) {
     }
   }
 
-  static Sha256Digest fromBytes(byte[] bytes) {
+  public static Sha256Digest fromBytes(byte[] bytes) {
     return new Sha256Digest(java.util.HexFormat.of().formatHex(bytes));
   }
 

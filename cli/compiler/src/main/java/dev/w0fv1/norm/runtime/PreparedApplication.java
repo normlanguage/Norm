@@ -37,6 +37,14 @@ public record PreparedApplication(
       Path directory,
       dev.w0fv1.norm.execution.RevisionResources.Lease assets,
       JvmJarBindingRuntime.Realm realm) {
+    return openRuntime(directory, assets, realm, null);
+  }
+
+  private JvmJarBindingRuntime openRuntime(
+      Path directory,
+      dev.w0fv1.norm.execution.RevisionResources.Lease assets,
+      JvmJarBindingRuntime.Realm realm,
+      Path executable) {
     Path root = directory.toAbsolutePath().normalize();
     var paths =
         classpath.stream()
@@ -48,11 +56,20 @@ public record PreparedApplication(
               return path;
             })
             .toList();
-    return JvmJarBindingRuntime.prepared(program.bindings(), paths, moduleRoots, assets, realm);
+    return executable == null
+        ? JvmJarBindingRuntime.prepared(program.bindings(), paths, moduleRoots, assets, realm)
+        : JvmJarBindingRuntime.preparedExecutable(
+            program.bindings(), paths, moduleRoots, assets, realm, root, executable);
   }
 
   public void execute(Path directory, ExecutionContext context) {
-    try (var runtime = openRuntime(directory)) {
+    execute(directory, context, null);
+  }
+
+  public void execute(Path directory, ExecutionContext context, Path executable) {
+    try (var assets = dev.w0fv1.norm.execution.RevisionResources.own(() -> {});
+        var runtime =
+            openRuntime(directory, assets, new JvmJarBindingRuntime.Realm(), executable)) {
       new NormRuntime()
           .execute(
               program.artifact(),
