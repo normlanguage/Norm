@@ -43,13 +43,15 @@ public final class PreparedJavaLayout {
     List<Path> paths = classpath.stream().map(root::resolve).toList();
     List<String> relative = names(root, paths);
     if (!hasJavaInputs(paths)) return;
-    var inputs = files(root, paths);
-    JavaLinkageLayout layout;
+    JavaLinkageGraph graph;
     try {
-      layout = JavaLinkageGraph.scan(paths, moduleRoots).layout();
-    } catch (FindException | IOException exception) {
+      graph = JavaLinkageGraph.scan(paths, moduleRoots);
+    } catch (FindException | IOException | IllegalArgumentException exception) {
       return;
     }
+    if (graph.owners().size() < 2) return;
+    var inputs = files(root, paths);
+    var layout = graph.layout();
     Path packed = root.resolve(ENTRY);
     try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(packed)))) {
       out.writeUTF(FORMAT);

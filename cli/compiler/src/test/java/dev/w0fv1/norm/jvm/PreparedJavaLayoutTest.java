@@ -12,6 +12,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 
 final class PreparedJavaLayoutTest {
   @TempDir Path root;
@@ -20,7 +22,12 @@ final class PreparedJavaLayoutTest {
   void readsAuthoritativeLayoutAndRejectsChangedInputs() throws Exception {
     Path classes = Files.createDirectory(root.resolve("classes"));
     Path resource = Files.writeString(classes.resolve("resource.txt"), "one");
-    Path jar = Files.write(root.resolve("library.jar"), zip("resource.txt", new byte[] {1}));
+    Path jar =
+        Files.write(
+            root.resolve("library.jar"),
+            zip(
+                java.util.Map.of(
+                    "First.class", classFile("First"), "Second.class", classFile("Second"))));
     List<String> classpath = List.of("classes", "library.jar");
     PreparedJavaLayout.write(root, classpath, List.of());
     Path sidecar = root.resolve(PreparedJavaLayout.ENTRY);
@@ -93,6 +100,44 @@ final class PreparedJavaLayoutTest {
     bytes[bytes.length - 15] ^= 1;
     Files.write(executable, bytes);
     assertTrue(PreparedJavaLayout.read(executable, root, List.of(classes), List.of()).isEmpty());
+  }
+
+  @Test
+  void skipsLayoutForOneClassInAResourceJar() throws Exception {
+    Path classes = Files.createDirectory(root.resolve("classes"));
+    Files.writeString(classes.resolve("marker.txt"), "marker");
+    try (var archive = new ZipOutputStream(Files.newOutputStream(root.resolve("math.jar")))) {
+      archive.putNextEntry(new ZipEntry("Math.class"));
+      archive.write(classFile("Math"));
+      archive.closeEntry();
+      archive.putNextEntry(new ZipEntry("assets/payload.bin"));
+      archive.write(new byte[1024]);
+      archive.closeEntry();
+    }
+
+    PreparedJavaLayout.write(root, List.of("classes", "math.jar"), List.of());
+
+    assertFalse(Files.exists(root.resolve(PreparedJavaLayout.ENTRY)));
+  }
+
+  @Test
+  void leavesUnsupportedClassVersionsForTheRuntimeScan() throws Exception {
+    byte[] future = classFile("Future");
+    future[6] = 0x7f;
+    Files.write(
+        root.resolve("library.jar"),
+        zip(java.util.Map.of("Ordinary.class", classFile("Ordinary"), "Future.class", future)));
+
+    PreparedJavaLayout.write(root, List.of("library.jar"), List.of());
+
+    assertFalse(Files.exists(root.resolve(PreparedJavaLayout.ENTRY)));
+  }
+
+  private static byte[] classFile(String name) {
+    var type = new ClassWriter(0);
+    type.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+    type.visitEnd();
+    return type.toByteArray();
   }
 
   static Path executableWithLayout(Path root) throws Exception {
