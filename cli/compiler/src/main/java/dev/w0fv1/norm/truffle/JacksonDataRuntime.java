@@ -75,7 +75,7 @@ final class JacksonDataRuntime {
       if (reader.nextToken() == null) {
         throw new Failure(code("SYNTAX"), "$", "expected a " + format + " value");
       }
-      Object result = read(reader, shape, "$", 0, execution);
+      Object result = read(reader, shape, new StringBuilder("$"), 0, execution);
       if (reader.nextToken() != null) {
         throw new Failure(code("SYNTAX"), "$", "multiple " + format + " documents are not allowed");
       }
@@ -141,7 +141,7 @@ final class JacksonDataRuntime {
         writer.writeStartArray();
         int parentLength = path.length();
         for (int index = 0; index < values.size(); index++) {
-          path.append('[').append(index).append(']');
+          appendIndex(path, index);
           write(writer, sequence.element(), values.get(index), path, depth + 1);
           path.setLength(parentLength);
         }
@@ -158,7 +158,7 @@ final class JacksonDataRuntime {
             throw new Failure(code("MAP-KEY"), path, format + " mapping key must be String");
           }
           writer.writeName(name);
-          path.append('.').append(name);
+          appendField(path, name);
           write(writer, map.value(), entry.value(), path, depth + 1);
           path.setLength(parentLength);
         }
@@ -173,7 +173,7 @@ final class JacksonDataRuntime {
         for (SerializationRuntime.FieldShape field : aggregate.fields()) {
           if (field.ignored()) continue;
           writer.writeName(field.name());
-          path.append('.').append(field.name());
+          appendField(path, field.name());
           write(writer, field.shape(), object.field(field.ordinal()), path, depth + 1);
           path.setLength(parentLength);
         }
@@ -189,7 +189,7 @@ final class JacksonDataRuntime {
   private Object read(
       JsonParser reader,
       SerializationRuntime.Shape shape,
-      String path,
+      StringBuilder path,
       int depth,
       ExecutionState execution) {
     shape = SerializationRuntime.resolved(shape);
@@ -206,10 +206,12 @@ final class JacksonDataRuntime {
       case SerializationRuntime.SequenceShape sequence -> {
         requireToken(reader, JsonToken.START_ARRAY, path);
         java.util.ArrayList<Object> values = new java.util.ArrayList<>();
+        int parentLength = path.length();
         while (reader.nextToken() != JsonToken.END_ARRAY) {
           requireElements(values.size() + 1, path);
-          values.add(
-              read(reader, sequence.element(), index(path, values.size()), depth + 1, execution));
+          appendIndex(path, values.size());
+          values.add(read(reader, sequence.element(), path, depth + 1, execution));
+          path.setLength(parentLength);
         }
         yield VALUES.sequence(sequence, values);
       }
@@ -218,17 +220,20 @@ final class JacksonDataRuntime {
         requireToken(reader, JsonToken.START_OBJECT, path);
         RuntimeValues.MapValue value = VALUES.map(map);
         int count = 0;
+        int parentLength = path.length();
         while (reader.nextToken() != JsonToken.END_OBJECT) {
           requireElements(++count, path);
           requireToken(reader, JsonToken.PROPERTY_NAME, path);
           rejectNativeMetadata(reader, path);
           String name = reader.currentName();
           if (VALUES.contains(value, name)) {
-            throw new Failure(code("DUPLICATE-KEY"), field(path, name), "duplicate mapping key");
+            throw new Failure(
+                code("DUPLICATE-KEY"), appendField(path, name), "duplicate mapping key");
           }
           reader.nextToken();
-          VALUES.put(
-              value, name, read(reader, map.value(), field(path, name), depth + 1, execution));
+          appendField(path, name);
+          VALUES.put(value, name, read(reader, map.value(), path, depth + 1, execution));
+          path.setLength(parentLength);
         }
         yield value;
       }
@@ -254,13 +259,14 @@ final class JacksonDataRuntime {
   private Object readAggregate(
       JsonParser reader,
       SerializationRuntime.AggregateShape aggregate,
-      String path,
+      StringBuilder path,
       int depth,
       ExecutionState execution) {
     requireToken(reader, JsonToken.START_OBJECT, path);
     Object[] fields = new Object[aggregate.fields().size()];
     boolean[] seen = new boolean[aggregate.fields().size()];
     int count = 0;
+    int parentLength = path.length();
     while (reader.nextToken() != JsonToken.END_OBJECT) {
       requireElements(++count, path);
       requireToken(reader, JsonToken.PROPERTY_NAME, path);
@@ -268,15 +274,18 @@ final class JacksonDataRuntime {
       String name = reader.currentName();
       Integer ordinal = aggregate.names().get(name);
       if (ordinal == null) {
-        throw new Failure(code("UNKNOWN-FIELD"), field(path, name), "unknown field '" + name + "'");
+        throw new Failure(
+            code("UNKNOWN-FIELD"), appendField(path, name), "unknown field '" + name + "'");
       }
       if (seen[ordinal]) {
         throw new Failure(
-            code("DUPLICATE-FIELD"), field(path, name), "duplicate field '" + name + "'");
+            code("DUPLICATE-FIELD"), appendField(path, name), "duplicate field '" + name + "'");
       }
       SerializationRuntime.FieldShape field = aggregate.fields().get(ordinal);
       reader.nextToken();
-      fields[ordinal] = read(reader, field.shape(), field(path, name), depth + 1, execution);
+      appendField(path, name);
+      fields[ordinal] = read(reader, field.shape(), path, depth + 1, execution);
+      path.setLength(parentLength);
       seen[ordinal] = true;
     }
     for (SerializationRuntime.FieldShape field : aggregate.fields()) {
@@ -288,7 +297,7 @@ final class JacksonDataRuntime {
           fields[field.ordinal()] = RuntimeValues.NullValue.INSTANCE;
         } else {
           throw new Failure(
-              code("MISSING-FIELD"), field(path, field.name()), "required field is missing");
+              code("MISSING-FIELD"), appendField(path, field.name()), "required field is missing");
         }
       }
     }
@@ -340,7 +349,7 @@ final class JacksonDataRuntime {
   }
 
   private Object readScalar(
-      JsonParser reader, SerializationRuntime.ScalarShape shape, String path) {
+      JsonParser reader, SerializationRuntime.ScalarShape shape, CharSequence path) {
     return switch (shape.kind()) {
       case STRING -> string(reader, path);
       case BOOLEAN -> {
@@ -408,14 +417,14 @@ final class JacksonDataRuntime {
     }
   }
 
-  private String string(JsonParser reader, String path) {
+  private String string(JsonParser reader, CharSequence path) {
     requireToken(reader, JsonToken.VALUE_STRING, path);
     String value = reader.getString();
     requireString(value, path);
     return value;
   }
 
-  private String number(JsonParser reader, String path) {
+  private String number(JsonParser reader, CharSequence path) {
     JsonToken token = reader.currentToken();
     if (token != JsonToken.VALUE_NUMBER_INT && token != JsonToken.VALUE_NUMBER_FLOAT) {
       throw typeMismatch(path, "number");
@@ -423,7 +432,7 @@ final class JacksonDataRuntime {
     return reader.getString();
   }
 
-  private int parseInteger(String value, String path) {
+  private int parseInteger(String value, CharSequence path) {
     try {
       return Integer.parseInt(value);
     } catch (NumberFormatException failure) {
@@ -431,7 +440,7 @@ final class JacksonDataRuntime {
     }
   }
 
-  private long parseLong(String value, String path) {
+  private long parseLong(String value, CharSequence path) {
     try {
       return Long.parseLong(value);
     } catch (NumberFormatException failure) {
@@ -439,7 +448,7 @@ final class JacksonDataRuntime {
     }
   }
 
-  private float parseFloat(String value, String path) {
+  private float parseFloat(String value, CharSequence path) {
     try {
       float number = Float.parseFloat(value);
       if (!Float.isFinite(number)) throw new NumberFormatException();
@@ -449,7 +458,7 @@ final class JacksonDataRuntime {
     }
   }
 
-  private double parseDouble(String value, String path) {
+  private double parseDouble(String value, CharSequence path) {
     try {
       double number = Double.parseDouble(value);
       if (!Double.isFinite(number)) throw new NumberFormatException();
@@ -459,7 +468,7 @@ final class JacksonDataRuntime {
     }
   }
 
-  private void requireToken(JsonParser reader, JsonToken expected, String path) {
+  private void requireToken(JsonParser reader, JsonToken expected, CharSequence path) {
     JsonToken actual = reader.currentToken();
     if (actual != expected) {
       throw new Failure(
@@ -472,7 +481,7 @@ final class JacksonDataRuntime {
     }
   }
 
-  private void rejectNativeMetadata(JsonParser reader, String path) {
+  private void rejectNativeMetadata(JsonParser reader, CharSequence path) {
     if (unsupportedToken.test(reader)
         || (reader.canReadObjectId() && reader.getObjectId() != null)
         || (reader.canReadTypeId() && reader.getTypeId() != null)) {
@@ -530,12 +539,12 @@ final class JacksonDataRuntime {
         code, message, path, position.offset, position.line, position.column, execution, location);
   }
 
-  private static String field(String path, String name) {
-    return path + "." + name;
+  private static StringBuilder appendField(StringBuilder path, String name) {
+    return path.append('.').append(name);
   }
 
-  private static String index(String path, int index) {
-    return path + "[" + index + "]";
+  private static void appendIndex(StringBuilder path, int index) {
+    path.append('[').append(index).append(']');
   }
 
   private static String message(Exception failure, String fallback) {

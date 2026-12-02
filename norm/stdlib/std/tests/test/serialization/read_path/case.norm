@@ -1,0 +1,52 @@
+package std.test.serialization.read_path
+
+import std.json.JsonException
+import std.json.fromJson
+import std.serialization.Serializable
+import std.testing.Test
+import std.testing.expectedOutputLines
+import std.yaml.YamlException
+import std.yaml.fromYaml
+
+@Serializable()
+value Payload {
+  Map<String, List<Integer>> scores
+}
+
+Void json(String source) {
+  try {
+    source.fromJson<Payload>()
+  } catch JsonException error {
+    printLine(error.code + "|" + error.path + "|" + error.offset.toString() + "|" + error.line.toString() + "|" + error.column.toString())
+  }
+}
+
+Void yaml(String source) {
+  try {
+    source.fromYaml<Payload>()
+  } catch YamlException error {
+    printLine(error.code + "|" + error.path + "|" + error.offset.toString() + "|" + error.line.toString() + "|" + error.column.toString())
+  }
+}
+
+@Test(types: [JsonException.class, YamlException.class], functions: [fromJson.function, fromYaml.function])
+Void preservesNestedReadFailures() {
+  json(source: "{\"scores\":{\"first\":[1],\"broken\":[2,\"x\"]}}")
+  json(source: "{\"scores\":{\"first\":[1],\"first\":[2]}}")
+  json(source: "{\"scores\":{},\"scores\":{}}")
+  json(source: "{\n  \"scores\": {\"broken\": [1,]}\n}")
+  yaml(source: "scores:\n  first: [1]\n  broken: [2, x]\n")
+  yaml(source: "scores:\n  first: [1]\n  first: [2]\n")
+  yaml(source: "scores: {}\nscores: {}\n")
+  yaml(source: "scores:\n  broken: [1, }\n")
+  expectedOutputLines([
+    "NORM-JSON-TYPE|$.scores.broken[1]|0|1|1",
+    "NORM-JSON-DUPLICATE-KEY|$.scores.first|0|1|1",
+    "NORM-JSON-DUPLICATE-FIELD|$.scores|0|1|1",
+    "NORM-JSON-SYNTAX|$|28|2|27",
+    "NORM-YAML-TYPE|$.scores.broken[1]|0|1|1",
+    "NORM-YAML-DUPLICATE-KEY|$.scores.first|0|1|1",
+    "NORM-YAML-DUPLICATE-FIELD|$.scores|0|1|1",
+    "NORM-YAML-SYNTAX|$|20|2|13"
+  ])
+}
