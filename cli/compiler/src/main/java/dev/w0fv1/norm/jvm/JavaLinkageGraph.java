@@ -8,6 +8,8 @@ import java.lang.module.ModuleReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -106,6 +108,13 @@ record JavaLinkageGraph(
           nodes.add(new Node(path, Map.of(), content(Map.of(), resources), List.of()));
       }
     }
+    var packageOwners = new HashMap<String, Integer>();
+    var splitPackages = new HashSet<String>();
+    owners.forEach((name, owner) -> {
+      String pkg = packageName(name);
+      Integer first = packageOwners.putIfAbsent(pkg, owner);
+      if (first != null && !first.equals(owner)) splitPackages.add(pkg);
+    });
     var edges = new ArrayList<Set<Integer>>();
     nodes.forEach(node -> edges.add(new LinkedHashSet<>()));
     var moduleOwners = new LinkedHashMap<String, Integer>();
@@ -119,14 +128,18 @@ record JavaLinkageGraph(
     for (int index = 0; index < nodes.size(); index++) {
       Node node = nodes.get(index);
       for (Type type : node.classes().values()) {
+        String sourcePackage = packageName(type.name());
+        boolean splitPackage = splitPackages.contains(sourcePackage);
         for (String reference : type.references()) {
           Integer target = owners.get(reference);
           if (target == null || target == index) continue;
           edges.get(index).add(target);
+          if (!splitPackage) continue;
           Type targetType = nodes.get(target).classes().get(reference);
-          if (samePackage(type.name(), reference)
+          if (sourcePackage.equals(packageName(reference))
               && (targetType.access() & Opcodes.ACC_PUBLIC) == 0) edges.get(target).add(index);
         }
+        if (!splitPackage) continue;
         for (Member member : type.memberReferences()) {
           var queue = new java.util.ArrayDeque<String>();
           var visited = new LinkedHashSet<String>();
@@ -143,7 +156,7 @@ record JavaLinkageGraph(
             if (access == null) queue.addAll(targetType.parents());
             else {
               if (target != index
-                  && samePackage(type.name(), owner)
+                  && sourcePackage.equals(packageName(owner))
                   && (access & Opcodes.ACC_PUBLIC) == 0) {
                 edges.get(index).add(target);
                 edges.get(target).add(index);
@@ -180,9 +193,8 @@ record JavaLinkageGraph(
     return Sha256Digest.compute(writer.toByteArray()).value();
   }
 
-  private static boolean samePackage(String left, String right) {
-    return left.substring(0, Math.max(0, left.lastIndexOf('.')))
-        .equals(right.substring(0, Math.max(0, right.lastIndexOf('.'))));
+  private static String packageName(String name) {
+    return name.substring(0, Math.max(0, name.lastIndexOf('.')));
   }
 
   private static Type read(byte[] bytes) {
