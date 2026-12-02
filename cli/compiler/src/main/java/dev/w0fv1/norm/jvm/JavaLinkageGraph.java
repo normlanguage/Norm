@@ -7,12 +7,15 @@ import java.lang.module.ModuleReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.jar.JarFile;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
@@ -117,6 +120,13 @@ record JavaLinkageGraph(
           nodes.add(new Node(path, Map.of(), content(Map.of(), resources), List.of()));
       }
     }
+    var packageOwners = new HashMap<String, Integer>();
+    var splitPackages = new HashSet<String>();
+    owners.forEach((name, owner) -> {
+      String pkg = packageName(name);
+      Integer first = packageOwners.putIfAbsent(pkg, owner);
+      if (first != null && !first.equals(owner)) splitPackages.add(pkg);
+    });
     var edges = new ArrayList<Set<Integer>>();
     nodes.forEach(node -> edges.add(new LinkedHashSet<>()));
     var moduleOwners = new LinkedHashMap<String, Integer>();
@@ -130,14 +140,18 @@ record JavaLinkageGraph(
     for (int index = 0; index < nodes.size(); index++) {
       Node node = nodes.get(index);
       for (Type type : node.classes().values()) {
+        String sourcePackage = packageName(type.name());
+        boolean splitPackage = splitPackages.contains(sourcePackage);
         for (String reference : type.references()) {
           Integer target = owners.get(reference);
           if (target == null || target == index) continue;
           edges.get(index).add(target);
+          if (!splitPackage) continue;
           Type targetType = nodes.get(target).classes().get(reference);
-          if (samePackage(type.name(), reference)
+          if (sourcePackage.equals(packageName(reference))
               && (targetType.access() & Opcodes.ACC_PUBLIC) == 0) edges.get(target).add(index);
         }
+        if (!splitPackage) continue;
         for (Member member : type.memberReferences()) {
           var queue = new java.util.ArrayDeque<String>();
           var visited = new LinkedHashSet<String>();
@@ -154,7 +168,7 @@ record JavaLinkageGraph(
             if (access == null) queue.addAll(targetType.parents());
             else {
               if (target != index
-                  && samePackage(type.name(), owner)
+                  && sourcePackage.equals(packageName(owner))
                   && (access & Opcodes.ACC_PUBLIC) == 0) {
                 edges.get(index).add(target);
                 edges.get(target).add(index);
@@ -187,14 +201,16 @@ record JavaLinkageGraph(
     return Sha256Digest.compute(writer.toByteArray()).value();
   }
 
-  private static boolean samePackage(String left, String right) {
-    return left.substring(0, Math.max(0, left.lastIndexOf('.')))
-        .equals(right.substring(0, Math.max(0, right.lastIndexOf('.'))));
+  private static String packageName(String name) {
+    return name.substring(0, Math.max(0, name.lastIndexOf('.')));
   }
 
   private static Type read(byte[] bytes) {
     var references = new LinkedHashSet<String>();
     var memberReferences = new LinkedHashSet<Member>();
+    var binaryNames = new java.util.HashMap<String, String>();
+    Function<String, String> binaryName =
+        name -> binaryNames.computeIfAbsent(name, internal -> internal.replace('/', '.'));
     var node = new ClassNode(Opcodes.ASM9);
     new ClassReader(bytes)
         .accept(
@@ -203,36 +219,36 @@ record JavaLinkageGraph(
                 new Remapper(Opcodes.ASM9) {
                   @Override
                   public String map(String name) {
-                    references.add(name.replace('/', '.'));
+                    references.add(binaryName.apply(name));
                     return name;
                   }
 
                   @Override
                   public String mapMethodName(String owner, String name, String descriptor) {
                     memberReferences.add(
-                        new Member(owner.replace('/', '.'), name, descriptor, true));
+                        new Member(binaryName.apply(owner), name, descriptor, true));
                     return name;
                   }
 
                   @Override
                   public String mapFieldName(String owner, String name, String descriptor) {
                     memberReferences.add(
-                        new Member(owner.replace('/', '.'), name, descriptor, false));
+                        new Member(binaryName.apply(owner), name, descriptor, false));
                     return name;
                   }
                 }),
             0);
-    String name = node.name.replace('/', '.');
+    String name = binaryName.apply(node.name);
     String family =
-        node.nestHostClass == null ? name.split("\\$", 2)[0] : node.nestHostClass.replace('/', '.');
+        node.nestHostClass == null ? name.split("\\$", 2)[0] : binaryName.apply(node.nestHostClass);
     var members = new LinkedHashMap<Member, Integer>();
     node.methods.forEach(
         method -> members.put(new Member(name, method.name, method.desc, true), method.access));
     node.fields.forEach(
         field -> members.put(new Member(name, field.name, field.desc, false), field.access));
     var parents = new ArrayList<String>();
-    if (node.superName != null) parents.add(node.superName.replace('/', '.'));
-    node.interfaces.forEach(parent -> parents.add(parent.replace('/', '.')));
+    if (node.superName != null) parents.add(binaryName.apply(node.superName));
+    node.interfaces.forEach(parent -> parents.add(binaryName.apply(parent)));
     return new Type(
         name,
         family,
