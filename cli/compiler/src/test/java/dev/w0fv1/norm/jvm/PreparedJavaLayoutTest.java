@@ -121,6 +121,25 @@ final class PreparedJavaLayoutTest {
   }
 
   @Test
+  void skipsLayoutWhenResourcesDominateMultipleClasses() throws Exception {
+    try (var archive = new ZipOutputStream(Files.newOutputStream(root.resolve("library.jar")))) {
+      archive.setLevel(0);
+      for (String name : List.of("First", "Second", "Third")) {
+        archive.putNextEntry(new ZipEntry(name + ".class"));
+        archive.write(classFile(name));
+        archive.closeEntry();
+      }
+      archive.putNextEntry(new ZipEntry("assets/payload.bin"));
+      archive.write(new byte[4 * 1024 * 1024]);
+      archive.closeEntry();
+    }
+
+    PreparedJavaLayout.write(root, List.of("library.jar"), List.of());
+
+    assertFalse(Files.exists(root.resolve(PreparedJavaLayout.ENTRY)));
+  }
+
+  @Test
   void leavesUnsupportedClassVersionsForTheRuntimeScan() throws Exception {
     byte[] future = classFile("Future");
     future[6] = 0x7f;

@@ -34,6 +34,7 @@ public final class PreparedJavaLayout {
   private static final String FORMAT = "norm-java-linkage-layout-1";
   private static final int HASH_BYTES = 32;
   private static final int MAX_BYTES = 64 * 1024 * 1024;
+  private static final long ASSET_BYTES_PER_CLASS = 1024 * 1024;
 
   private PreparedJavaLayout() {}
 
@@ -50,7 +51,13 @@ public final class PreparedJavaLayout {
       return;
     }
     if (graph.owners().size() < 2) return;
-    var inputs = files(root, paths);
+    var assets = files(paths);
+    long remainingBudget = ASSET_BYTES_PER_CLASS * graph.owners().size();
+    for (Path asset : assets) {
+      remainingBudget -= Files.size(asset);
+      if (remainingBudget < 0) return;
+    }
+    var inputs = fingerprints(root, assets);
     var layout = graph.layout();
     Path packed = root.resolve(ENTRY);
     try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(packed)))) {
@@ -88,7 +95,7 @@ public final class PreparedJavaLayout {
         var manifest = new TreeMap<String, Sha256Digest>();
         int fileCount = count(in, HASH_BYTES + 2);
         for (int index = 0; index < fileCount; index++) manifest.put(in.readUTF(), digest(in));
-        if (!manifest.equals(files(root, paths))) return Optional.empty();
+        if (!manifest.equals(fingerprints(root, files(paths)))) return Optional.empty();
         int nodeCount = count(in, HASH_BYTES + 10);
         var nodes = new ArrayList<JavaLinkageLayout.Node>(nodeCount);
         var owners = new TreeMap<String, Integer>();
@@ -196,21 +203,26 @@ public final class PreparedJavaLayout {
     return false;
   }
 
-  private static Map<String, Sha256Digest> files(Path root, List<Path> paths) throws IOException {
-    var inputs = new TreeMap<String, Sha256Digest>();
+  private static List<Path> files(List<Path> paths) throws IOException {
+    var inputs = new ArrayList<Path>();
     for (Path path : paths) {
       if (Files.isDirectory(path)) {
         try (var files = Files.walk(path)) {
-          for (Path file : files.filter(Files::isRegularFile).toList()) {
-            inputs.put(
-                root.relativize(file).toString().replace('\\', '/'), Sha256Digest.compute(file));
-          }
+          inputs.addAll(files.filter(Files::isRegularFile).toList());
         }
       } else {
-        inputs.put(root.relativize(path).toString().replace('\\', '/'), Sha256Digest.compute(path));
+        inputs.add(path);
       }
     }
     return inputs;
+  }
+
+  private static Map<String, Sha256Digest> fingerprints(Path root, List<Path> files)
+      throws IOException {
+    var hashes = new TreeMap<String, Sha256Digest>();
+    for (Path file : files)
+      hashes.put(root.relativize(file).toString().replace('\\', '/'), Sha256Digest.compute(file));
+    return hashes;
   }
 
   private static void strings(DataOutputStream out, Collection<String> values) throws IOException {
