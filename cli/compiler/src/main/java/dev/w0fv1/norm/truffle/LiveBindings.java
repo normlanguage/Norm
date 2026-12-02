@@ -220,10 +220,7 @@ final class LiveBindings implements AutoCloseable {
       for (Continuation continuation : continuations) {
         continuation.adopted = candidate;
         int slot =
-            continuation
-                .frame
-                .getFrameDescriptor()
-                .findOrAddAuxiliarySlot(new AdoptedRegion(continuation.region));
+            continuation.frame.getFrameDescriptor().findOrAddAuxiliarySlot(continuation.region);
         continuation.frame.setAuxiliarySlot(slot, candidate);
       }
     }
@@ -750,8 +747,6 @@ final class LiveBindings implements AutoCloseable {
     }
   }
 
-  private record AdoptedRegion(Key key) {}
-
   private static final class BlockBinding extends StatementNode {
     private final Key key;
     private final Builder origin;
@@ -767,7 +762,7 @@ final class LiveBindings implements AutoCloseable {
     @Override
     void executeVoid(VirtualFrame frame) {
       LiveBindings bindings = ExecutionContextAccess.state(frame).liveBindings();
-      int adoptedSlot = frame.getFrameDescriptor().findOrAddAuxiliarySlot(new AdoptedRegion(key));
+      int adoptedSlot = frame.getFrameDescriptor().findOrAddAuxiliarySlot(key);
       Version adopted = (Version) frame.getAuxiliarySlot(adoptedSlot);
       if (adopted == null) adopted = origin.owner;
       Version selected = bindings == null ? origin.owner : bindings.selected();
