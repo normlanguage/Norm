@@ -21,7 +21,7 @@ public final class CanonicalWriter {
   public CanonicalWriter() {}
 
   public CanonicalWriter writeTag(String value) {
-    return writeLengthPrefixed(TAG_KIND, encodeUtf8(value));
+    return writeUtf8(TAG_KIND, value);
   }
 
   public CanonicalWriter writeBoolean(boolean value) {
@@ -50,23 +50,23 @@ public final class CanonicalWriter {
   }
 
   public CanonicalWriter writeString(String value) {
-    return writeLengthPrefixed(STRING_KIND, encodeUtf8(value));
+    return writeUtf8(STRING_KIND, value);
   }
 
   public CanonicalWriter writeBytes(byte[] value) {
     Objects.requireNonNull(value, "value");
-    return writeLengthPrefixed(BYTES_KIND, value);
+    writeLengthPrefix(BYTES_KIND, value.length);
+    output.writeBytes(value);
+    return this;
   }
 
   public byte[] toByteArray() {
     return output.toByteArray();
   }
 
-  private CanonicalWriter writeLengthPrefixed(int kind, byte[] value) {
+  private void writeLengthPrefix(int kind, int length) {
     output.write(kind);
-    writeIntPayload(value.length);
-    output.writeBytes(value);
-    return this;
+    writeIntPayload(length);
   }
 
   private void writeIntPayload(int value) {
@@ -76,20 +76,26 @@ public final class CanonicalWriter {
     output.write(value & 0xff);
   }
 
-  private static byte[] encodeUtf8(String value) {
+  private CanonicalWriter writeUtf8(int kind, String value) {
     Objects.requireNonNull(value, "value");
+    ByteBuffer encoded;
     try {
-      ByteBuffer encoded =
+      encoded =
           StandardCharsets.UTF_8
               .newEncoder()
               .onMalformedInput(CodingErrorAction.REPORT)
               .onUnmappableCharacter(CodingErrorAction.REPORT)
               .encode(CharBuffer.wrap(value));
-      byte[] bytes = new byte[encoded.remaining()];
-      encoded.get(bytes);
-      return bytes;
     } catch (CharacterCodingException exception) {
       throw new IllegalArgumentException("value is not valid Unicode", exception);
     }
+    writeLengthPrefix(kind, encoded.remaining());
+    if (encoded.hasArray()) {
+      output.write(
+          encoded.array(), encoded.arrayOffset() + encoded.position(), encoded.remaining());
+    } else {
+      while (encoded.hasRemaining()) output.write(encoded.get());
+    }
+    return this;
   }
 }
