@@ -30,10 +30,10 @@ final class PreparedJavaLayoutTest {
     var reorderedEntries = new java.util.LinkedHashMap<String, byte[]>();
     reorderedEntries.put("application.json", new byte[] {1});
     reorderedEntries.put(PreparedJavaLayout.ENTRY, layout);
-    Path executable = executable(zip(reorderedEntries));
+    Path executable = executable(root, zip(reorderedEntries));
     assertTrue(
         PreparedJavaLayout.read(executable, root, List.of(classes, jar), List.of()).isEmpty());
-    executable = executable(zip(PreparedJavaLayout.ENTRY, layout));
+    executable = executableWithLayout(root);
     Files.writeString(sidecar, "different sidecar");
 
     var expected = JavaLinkageGraph.scan(List.of(classes, jar), List.of()).layout();
@@ -85,9 +85,9 @@ final class PreparedJavaLayoutTest {
     Files.writeString(classes.resolve("only-resource.txt"), "pure Norm");
     PreparedJavaLayout.write(root, List.of("classes"), List.of());
     assertFalse(Files.exists(root.resolve(PreparedJavaLayout.ENTRY)));
-    Path executable = executable(zip("application.json", new byte[] {1}));
+    Path executable = executable(root, zip("application.json", new byte[] {1}));
     assertTrue(PreparedJavaLayout.read(executable, root, List.of(classes), List.of()).isEmpty());
-    executable = executable(zip(PreparedJavaLayout.ENTRY, new byte[] {1, 2, 3}));
+    executable = executable(root, zip(PreparedJavaLayout.ENTRY, new byte[] {1, 2, 3}));
     assertTrue(PreparedJavaLayout.read(executable, root, List.of(classes), List.of()).isEmpty());
     byte[] bytes = Files.readAllBytes(executable);
     bytes[bytes.length - 15] ^= 1;
@@ -95,7 +95,13 @@ final class PreparedJavaLayoutTest {
     assertTrue(PreparedJavaLayout.read(executable, root, List.of(classes), List.of()).isEmpty());
   }
 
-  private Path executable(byte[] zip) throws Exception {
+  static Path executableWithLayout(Path root) throws Exception {
+    return executable(
+        root,
+        zip(PreparedJavaLayout.ENTRY, Files.readAllBytes(root.resolve(PreparedJavaLayout.ENTRY))));
+  }
+
+  private static Path executable(Path root, byte[] zip) throws Exception {
     Path executable = root.resolve("application.exe");
     try (var out = new DataOutputStream(Files.newOutputStream(executable))) {
       out.write(new byte[] {'M', 'Z'});
