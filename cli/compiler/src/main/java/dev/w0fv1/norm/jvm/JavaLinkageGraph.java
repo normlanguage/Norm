@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.jar.JarFile;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
@@ -200,6 +201,9 @@ record JavaLinkageGraph(
   private static Type read(byte[] bytes) {
     var references = new LinkedHashSet<String>();
     var memberReferences = new LinkedHashSet<Member>();
+    var binaryNames = new java.util.HashMap<String, String>();
+    Function<String, String> binaryName =
+        name -> binaryNames.computeIfAbsent(name, internal -> internal.replace('/', '.'));
     var node = new ClassNode(Opcodes.ASM9);
     new ClassReader(bytes)
         .accept(
@@ -208,36 +212,36 @@ record JavaLinkageGraph(
                 new Remapper(Opcodes.ASM9) {
                   @Override
                   public String map(String name) {
-                    references.add(name.replace('/', '.'));
+                    references.add(binaryName.apply(name));
                     return name;
                   }
 
                   @Override
                   public String mapMethodName(String owner, String name, String descriptor) {
                     memberReferences.add(
-                        new Member(owner.replace('/', '.'), name, descriptor, true));
+                        new Member(binaryName.apply(owner), name, descriptor, true));
                     return name;
                   }
 
                   @Override
                   public String mapFieldName(String owner, String name, String descriptor) {
                     memberReferences.add(
-                        new Member(owner.replace('/', '.'), name, descriptor, false));
+                        new Member(binaryName.apply(owner), name, descriptor, false));
                     return name;
                   }
                 }),
             0);
-    String name = node.name.replace('/', '.');
+    String name = binaryName.apply(node.name);
     String family =
-        node.nestHostClass == null ? name.split("\\$", 2)[0] : node.nestHostClass.replace('/', '.');
+        node.nestHostClass == null ? name.split("\\$", 2)[0] : binaryName.apply(node.nestHostClass);
     var members = new LinkedHashMap<Member, Integer>();
     node.methods.forEach(
         method -> members.put(new Member(name, method.name, method.desc, true), method.access));
     node.fields.forEach(
         field -> members.put(new Member(name, field.name, field.desc, false), field.access));
     var parents = new ArrayList<String>();
-    if (node.superName != null) parents.add(node.superName.replace('/', '.'));
-    node.interfaces.forEach(parent -> parents.add(parent.replace('/', '.')));
+    if (node.superName != null) parents.add(binaryName.apply(node.superName));
+    node.interfaces.forEach(parent -> parents.add(binaryName.apply(parent)));
     return new Type(
         name,
         family,
