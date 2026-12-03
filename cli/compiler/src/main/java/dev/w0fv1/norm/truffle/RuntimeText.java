@@ -31,7 +31,10 @@ final class RuntimeText {
   }
 
   static int graphemeSize(String value) {
-    return Math.toIntExact(GRAPHEME.matcher(value).results().count());
+    var matcher = GRAPHEME.matcher(value);
+    int count = 0;
+    while (matcher.find()) count++;
+    return count;
   }
 
   static ArrayValue codePoints(String value) {
