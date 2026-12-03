@@ -13,6 +13,7 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.core.TokenStreamFactory;
 import tools.jackson.core.TokenStreamLocation;
 import tools.jackson.core.exc.StreamConstraintsException;
+import tools.jackson.core.json.JsonFactory;
 
 final class JacksonDataRuntime {
   private static final StructuredValueAccess VALUES = new StructuredValueAccess();
@@ -37,6 +38,12 @@ final class JacksonDataRuntime {
     this.factory = java.util.Objects.requireNonNull(factory, "factory");
     this.unsupportedToken = java.util.Objects.requireNonNull(unsupportedToken, "unsupportedToken");
     this.failures = java.util.Objects.requireNonNull(failures, "failures");
+  }
+
+  private boolean hasSafeJsonIntegerLength(JsonParser reader, int maximumLength) {
+    return factory instanceof JsonFactory
+        && reader.currentToken() == JsonToken.VALUE_NUMBER_INT
+        && reader.getStringLength() <= maximumLength;
   }
 
   String encode(
@@ -359,8 +366,14 @@ final class JacksonDataRuntime {
         }
         yield reader.getBooleanValue();
       }
-      case INTEGER -> parseInteger(number(reader, path), path);
-      case LONG -> parseLong(number(reader, path), path);
+      case INTEGER ->
+          hasSafeJsonIntegerLength(reader, 9)
+              ? reader.getIntValue()
+              : parseInteger(number(reader, path), path);
+      case LONG ->
+          hasSafeJsonIntegerLength(reader, 18)
+              ? reader.getLongValue()
+              : parseLong(number(reader, path), path);
       case FLOAT -> parseFloat(number(reader, path), path);
       case DOUBLE -> parseDouble(number(reader, path), path);
       case CODE_POINT -> {
