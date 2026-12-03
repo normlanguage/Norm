@@ -21,3 +21,16 @@ Void textTest() {
   )
   expectedOutputLines(["true", "true", "true"])
 }
+
+@Test
+Void codePointsReturnsIndependentArraysInScalarOrder() {
+  String text = "A😀é"
+  Array<CodePoint> points = text.codePoints()
+  require(condition: "".codePoints().size() == 0, message: "empty")
+  require(condition: points.size() == 4, message: "scalar count")
+  require(condition: points[0] == 'A' && points[1].scalarValue() == 128512, message: "ASCII and supplementary")
+  require(condition: points[2] == 'e' && points[3].scalarValue() == 769, message: "combining sequence")
+  Array<CodePoint> copy = text.codePoints()
+  points[0] = 'Z'
+  require(condition: copy[0] == 'A' && text == "A😀é", message: "independent arrays")
+}

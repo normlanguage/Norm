@@ -22,6 +22,10 @@ External resources implement `Resource.close()`. `use(resource:, body:)` closes 
 
 Java Binding projects returned `java.io.InputStream` and `java.io.OutputStream` as `InputStream` and `OutputStream`. Both implement the byte protocols and `Resource` above, and retain the same host object when passed back to a JAR API.
 
+## Base64
+
+`encodeBase64UrlUnpadded(content:)` encodes `Bytes` as RFC 4648 URL-safe Base64 without padding. [Source](https://github.com/normlanguage/Norm/blob/main/norm/stdlib/std/io/base64.norm)
+
 ## Text encoding
 
 `encodeText(text:, encoding:)` and `decodeText(content:, encoding:)` provide strict UTF-8 conversion. Invalid input throws `TextException`.

@@ -44,7 +44,7 @@ final class JacksonDataRuntime {
     try {
       StringWriter output = new StringWriter();
       try (JsonGenerator writer = factory.createGenerator(output)) {
-        write(writer, shape, value, "$", 0);
+        write(writer, shape, value, new StringBuilder("$"), 0);
       }
       return output.toString();
     } catch (Failure failure) {
@@ -118,7 +118,7 @@ final class JacksonDataRuntime {
       JsonGenerator writer,
       SerializationRuntime.Shape shape,
       Object value,
-      String path,
+      StringBuilder path,
       int depth) {
     shape = SerializationRuntime.resolved(shape);
     requireDepth(path, depth);
@@ -139,8 +139,11 @@ final class JacksonDataRuntime {
         List<Object> values = sequenceValues(sequence, value, path);
         requireElements(values.size(), path);
         writer.writeStartArray();
+        int parentLength = path.length();
         for (int index = 0; index < values.size(); index++) {
-          write(writer, sequence.element(), values.get(index), index(path, index), depth + 1);
+          path.append('[').append(index).append(']');
+          write(writer, sequence.element(), values.get(index), path, depth + 1);
+          path.setLength(parentLength);
         }
         writer.writeEndArray();
       }
@@ -149,12 +152,15 @@ final class JacksonDataRuntime {
         List<StructuredValueAccess.MapEntry> entries = mapValues(map, value, path);
         requireElements(entries.size(), path);
         writer.writeStartObject();
+        int parentLength = path.length();
         for (StructuredValueAccess.MapEntry entry : entries) {
           if (!(entry.key() instanceof String name)) {
             throw new Failure(code("MAP-KEY"), path, format + " mapping key must be String");
           }
           writer.writeName(name);
-          write(writer, map.value(), entry.value(), field(path, name), depth + 1);
+          path.append('.').append(name);
+          write(writer, map.value(), entry.value(), path, depth + 1);
+          path.setLength(parentLength);
         }
         writer.writeEndObject();
       }
@@ -163,15 +169,13 @@ final class JacksonDataRuntime {
       case SerializationRuntime.AggregateShape aggregate -> {
         StructuredValueAccess.AggregateValue object = aggregateValue(aggregate, value, path);
         writer.writeStartObject();
+        int parentLength = path.length();
         for (SerializationRuntime.FieldShape field : aggregate.fields()) {
           if (field.ignored()) continue;
           writer.writeName(field.name());
-          write(
-              writer,
-              field.shape(),
-              object.field(field.ordinal()),
-              field(path, field.name()),
-              depth + 1);
+          path.append('.').append(field.name());
+          write(writer, field.shape(), object.field(field.ordinal()), path, depth + 1);
+          path.setLength(parentLength);
         }
         writer.writeEndObject();
       }
@@ -292,7 +296,10 @@ final class JacksonDataRuntime {
   }
 
   private void writeScalar(
-      JsonGenerator writer, SerializationRuntime.ScalarShape shape, Object value, String path) {
+      JsonGenerator writer,
+      SerializationRuntime.ScalarShape shape,
+      Object value,
+      CharSequence path) {
     switch (shape.kind()) {
       case STRING -> {
         if (!(value instanceof String string)) throw typeMismatch(path, "String");
@@ -357,7 +364,7 @@ final class JacksonDataRuntime {
     };
   }
 
-  private void requireStringMapKey(SerializationRuntime.MapShape map, String path) {
+  private void requireStringMapKey(SerializationRuntime.MapShape map, CharSequence path) {
     SerializationRuntime.Shape key = SerializationRuntime.resolved(map.key());
     if (!(key instanceof SerializationRuntime.ScalarShape scalar)
         || scalar.kind() != SerializationRuntime.ScalarKind.STRING) {
@@ -366,7 +373,7 @@ final class JacksonDataRuntime {
   }
 
   private List<Object> sequenceValues(
-      SerializationRuntime.SequenceShape shape, Object value, String path) {
+      SerializationRuntime.SequenceShape shape, Object value, CharSequence path) {
     try {
       return VALUES.sequence(shape, value);
     } catch (StructuredValueAccess.ValueAccessException failure) {
@@ -375,7 +382,7 @@ final class JacksonDataRuntime {
   }
 
   private List<StructuredValueAccess.MapEntry> mapValues(
-      SerializationRuntime.MapShape shape, Object value, String path) {
+      SerializationRuntime.MapShape shape, Object value, CharSequence path) {
     try {
       return VALUES.map(shape, value);
     } catch (StructuredValueAccess.ValueAccessException failure) {
@@ -384,7 +391,7 @@ final class JacksonDataRuntime {
   }
 
   private StructuredValueAccess.AggregateValue aggregateValue(
-      SerializationRuntime.AggregateShape shape, Object value, String path) {
+      SerializationRuntime.AggregateShape shape, Object value, CharSequence path) {
     try {
       return VALUES.aggregate(shape, value);
     } catch (StructuredValueAccess.ValueAccessException failure) {
@@ -392,7 +399,8 @@ final class JacksonDataRuntime {
     }
   }
 
-  private String enumVariant(SerializationRuntime.EnumShape shape, Object value, String path) {
+  private String enumVariant(
+      SerializationRuntime.EnumShape shape, Object value, CharSequence path) {
     try {
       return VALUES.enumVariant(shape, value);
     } catch (StructuredValueAccess.ValueAccessException failure) {
@@ -473,25 +481,25 @@ final class JacksonDataRuntime {
     }
   }
 
-  private void requireDepth(String path, int depth) {
+  private void requireDepth(CharSequence path, int depth) {
     if (depth > MAX_DEPTH) {
       throw new Failure(code("LIMIT"), path, format + " nesting exceeds the depth limit");
     }
   }
 
-  private void requireElements(int count, String path) {
+  private void requireElements(int count, CharSequence path) {
     if (count > MAX_ELEMENTS) {
       throw new Failure(code("LIMIT"), path, format + " collection exceeds the element limit");
     }
   }
 
-  private void requireString(String value, String path) {
+  private void requireString(String value, CharSequence path) {
     if (value.length() > MAX_STRING_LENGTH) {
       throw new Failure(code("LIMIT"), path, format + " string exceeds the length limit");
     }
   }
 
-  private Failure typeMismatch(String path, String expected) {
+  private Failure typeMismatch(CharSequence path, String expected) {
     return new Failure(code("TYPE"), path, "expected " + expected);
   }
 
@@ -567,14 +575,14 @@ final class JacksonDataRuntime {
     private final int line;
     private final int column;
 
-    Failure(String code, String path, String message) {
+    Failure(String code, CharSequence path, String message) {
       this(code, path, message, 0, 1, 1);
     }
 
-    Failure(String code, String path, String message, int offset, int line, int column) {
+    Failure(String code, CharSequence path, String message, int offset, int line, int column) {
       super(message);
       this.code = code;
-      this.path = path;
+      this.path = path.toString();
       this.offset = offset;
       this.line = line;
       this.column = column;

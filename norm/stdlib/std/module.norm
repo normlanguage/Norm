@@ -26,6 +26,7 @@ Module module() {
       "http.client",
       "http.json",
       "websocket.client",
+      "io.base64",
       "io.bytes",
       "io.console",
       "io.output",

@@ -40,8 +40,16 @@ public final class JvmJarBindingRuntime
         java.util.Collection<Path> paths,
         List<String> moduleRoots,
         java.util.Optional<dev.w0fv1.norm.execution.RevisionResources.Lease> assets) {
+      return open(paths, moduleRoots, assets, java.util.Optional.empty());
+    }
+
+    private ClassLoader open(
+        java.util.Collection<Path> paths,
+        List<String> moduleRoots,
+        java.util.Optional<dev.w0fv1.norm.execution.RevisionResources.Lease> assets,
+        java.util.Optional<JavaLinkageLayout> layout) {
       try {
-        return components.open(List.copyOf(paths), moduleRoots, assets);
+        return components.open(List.copyOf(paths), moduleRoots, assets, layout);
       } catch (IOException exception) {
         throw new JarBindingRuntimeException("cannot prepare Java linkage components", exception);
       }
@@ -126,6 +134,24 @@ public final class JvmJarBindingRuntime
             classpath,
             moduleRoots,
             java.util.Optional.of(java.util.Objects.requireNonNull(assets))),
+        true);
+  }
+
+  public static JvmJarBindingRuntime preparedExecutable(
+      List<LinkedJarBinding> bindings,
+      List<Path> classpath,
+      List<String> moduleRoots,
+      dev.w0fv1.norm.execution.RevisionResources.Lease assets,
+      Realm realm,
+      Path directory,
+      Path executable) {
+    return new JvmJarBindingRuntime(
+        bindings,
+        realm.open(
+            classpath,
+            moduleRoots,
+            java.util.Optional.of(assets),
+            PreparedJavaLayout.read(executable, directory, classpath, moduleRoots)),
         true);
   }
 

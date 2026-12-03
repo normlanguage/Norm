@@ -16,7 +16,7 @@ Every release ships a self-contained CLI for each platform and one universal VS 
 
 Every platform uses the same runtime made from `bin`, compiler `lib`, and the JDK 25 `jlink` `runtime`. The Windows `norm.exe` embeds that directory unchanged and atomically expands it by version on first use. `norm.exe setup` installs the executable for the current user, updates the user `PATH` idempotently, and prepares the pinned GraalVM Community Native Image toolchain. The native toolchain is not duplicated inside the CLI and universal VSIX; Norm downloads the platform archive into `~/.norm/toolchains/native-image`, verifies the official SHA-256, and installs it atomically. The first native build uses the same process when setup was skipped.
 
-`norm-language-support-vMAJOR.MINOR.PATCH.vsix` is the only extension asset. It selects a bundled directory with the same structure from the host operating system and architecture. Norm does not publish platform-specific VSIX packages.
+`norm-language-support-vMAJOR.MINOR.PATCH.vsix` is the only extension asset. It selects a bundled runtime for the host operating system and architecture. Byte-identical JARs shared by every target live in the common extension library directory. The bundled scripts use both library directories. Norm does not publish platform-specific VSIX packages.
 
 A new platform must first pass the same acceptance suite in continuous integration.
 

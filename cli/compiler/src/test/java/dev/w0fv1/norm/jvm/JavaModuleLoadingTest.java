@@ -273,6 +273,28 @@ final class JavaModuleLoadingTest {
       org.junit.jupiter.api.Assertions.assertFalse(
           loader.loadClass("sample.optional.Widget").getModule().isNamed());
     }
+
+    var paths = classpath.paths();
+    PreparedJavaLayout.write(
+        directory,
+        paths.stream().map(directory::relativize).map(Path::toString).toList(),
+        moduleRoots);
+    var executable = PreparedJavaLayoutTest.executableWithLayout(directory);
+    var layout = PreparedJavaLayout.read(executable, directory, paths, moduleRoots).orElseThrow();
+    int rootOwner = layout.owners().get("sample.root.Widget");
+    int requiredOwner = layout.owners().get("sample.required.Widget");
+    assertTrue(layout.edges().get(rootOwner).contains(requiredOwner));
+    try (var pool = new JavaRealmPool();
+        var loader =
+            pool.open(
+                paths, moduleRoots, java.util.Optional.empty(), java.util.Optional.of(layout))) {
+      var rootType = loader.loadClass("sample.root.Widget");
+      var requiredType = loader.loadClass("sample.required.Widget");
+      assertEquals("sample.root", rootType.getModule().getName());
+      assertEquals("sample.required", requiredType.getModule().getName());
+      assertTrue(rootType.getModule().canRead(requiredType.getModule()));
+      assertFalse(loader.loadClass("sample.optional.Widget").getModule().isNamed());
+    }
   }
 
   @Test

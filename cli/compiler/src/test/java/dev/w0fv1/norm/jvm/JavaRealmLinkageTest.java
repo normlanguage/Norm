@@ -224,6 +224,29 @@ class JavaRealmLinkageTest {
   }
 
   @Test
+  void resolvesPackageAccessThroughAParentInAnotherJar() throws Exception {
+    var output =
+        compile(
+            "inherited-package-access",
+            Map.of(
+                "fixture/Base.java",
+                    "package fixture; public class Base { protected static int value() { return 9; } }",
+                "other/Alias.java", "package other; public class Alias extends fixture.Base {}",
+                "fixture/Caller.java",
+                    "package fixture; public class Caller { public static int read() { return other.Alias.value(); } }"),
+            Set.of("fixture/Base.class"));
+    try (var runtime =
+        JvmJarBindingRuntime.prepared(
+            List.of(), List.of(output.jar(), output.classes()), List.of())) {
+      ClassLoader loader = runtime.applicationClassLoader();
+      Class<?> base = loader.loadClass("fixture.Base");
+      Class<?> caller = loader.loadClass("fixture.Caller");
+      assertSame(base.getClassLoader(), caller.getClassLoader());
+      assertEquals(9, caller.getMethod("read").invoke(null));
+    }
+  }
+
+  @Test
   void applicationResourcesRemainVisibleToTheJavaRealm() throws Exception {
     var output =
         compile(
