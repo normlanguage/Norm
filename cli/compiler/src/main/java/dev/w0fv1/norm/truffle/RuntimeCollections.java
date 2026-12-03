@@ -4,6 +4,7 @@ import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 
 final class RuntimeCollections {
   private RuntimeCollections() {}
@@ -54,6 +55,12 @@ final class RuntimeCollections {
 
   static <E> List<E> list(Collection<E> values) {
     return new StatefulList<>(new ArrayList<>(values));
+  }
+
+  static <E> List<E> list(int size, IntFunction<? extends E> valueAt) {
+    var values = new ArrayList<E>(size);
+    for (int index = 0; index < size; index++) values.add(valueAt.apply(index));
+    return new StatefulList<>(values);
   }
 
   static <K, V> Map<K, V> map() {
