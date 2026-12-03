@@ -14,11 +14,53 @@ import dev.w0fv1.norm.core.CoreValueCategory;
 import dev.w0fv1.norm.core.DefinitionHasher;
 import dev.w0fv1.norm.core.DefinitionId;
 import dev.w0fv1.norm.core.DefinitionOccurrenceId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 final class RuntimeValuesTest {
+  @Test
+  void isolatesCollectionConstructorBackings() {
+    CoreType type = listType(CoreType.INTEGER);
+    var input = new ArrayList<Object>(List.of(1, 2));
+    var array = new RuntimeValues.ArrayValue(arrayType(CoreType.INTEGER), input);
+    var list = new RuntimeValues.ListValue(type, input);
+
+    input.set(0, 3);
+    assertEquals(List.of(1, 2), array.values);
+    assertEquals(List.of(1, 2), list.values);
+
+    array.values.set(0, 4);
+    list.values.add(5);
+    assertEquals(List.of(3, 2), input);
+    assertEquals(List.of(4, 2), array.values);
+    assertEquals(List.of(1, 2, 5), list.values);
+  }
+
+  @Test
+  void copiesNestedArrayAndListValuesIntoIndependentStorage() {
+    CoreType type = listType(CoreType.INTEGER);
+    var inner = new RuntimeValues.ListValue(type, List.of(1));
+    var array = new RuntimeValues.ArrayValue(arrayType(type), List.of(inner));
+    var outer = new RuntimeValues.ListValue(listType(array.type), List.of(array));
+
+    var outerCopy = (RuntimeValues.ListValue) RuntimeValues.copy(outer);
+    var arrayCopy = (RuntimeValues.ArrayValue) outerCopy.values.getFirst();
+    var innerCopy = (RuntimeValues.ListValue) arrayCopy.values.getFirst();
+    assertTrue(RuntimeValues.equal(outer, outerCopy));
+
+    inner.values.add(2);
+    innerCopy.values.add(3);
+    assertEquals(List.of(1, 2), inner.values);
+    assertEquals(List.of(1, 3), innerCopy.values);
+
+    outer.values.clear();
+    arrayCopy.values.set(0, null);
+    assertEquals(1, outerCopy.values.size());
+    assertSame(inner, array.values.getFirst());
+  }
+
   @Test
   void comparesEnumValuesByDefinitionTypeVariantAndPayload() {
     DefinitionId first = new DefinitionId(DefinitionHasher.hashGroup(new byte[] {1}), 0);
@@ -167,6 +209,14 @@ final class RuntimeValuesTest {
   private static CoreType resultType(CoreType argument) {
     return new CoreType.Declared(
         new CoreTypeConstructor.Builtin(new BuiltinTypeId("std.core.List")),
+        List.of(argument),
+        CoreValueCategory.VALUE,
+        CoreNullability.NON_NULL);
+  }
+
+  private static CoreType arrayType(CoreType argument) {
+    return new CoreType.Declared(
+        new CoreTypeConstructor.Builtin(new BuiltinTypeId("std.core.Array")),
         List.of(argument),
         CoreValueCategory.VALUE,
         CoreNullability.NON_NULL);
