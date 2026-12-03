@@ -17,6 +17,7 @@ import org.eclipse.lsp4j.services.TextDocumentService;
 
 final class LanguageServer
     implements org.eclipse.lsp4j.services.LanguageServer, LanguageClientAware, AutoCloseable {
+  private final Object closeGate = new Object();
   private final DocumentService documents;
   private final WorkspaceService workspace;
   private LanguageClient client;
@@ -45,11 +46,15 @@ final class LanguageServer
   }
 
   @Override
-  public synchronized void close() {
-    if (closed) return;
-    closed = true;
-    watchInputs(List.of());
-    documents.close();
+  public void close() {
+    synchronized (closeGate) {
+      synchronized (this) {
+        if (closed) return;
+        closed = true;
+        watchInputs(List.of());
+      }
+      documents.close();
+    }
   }
 
   @Override

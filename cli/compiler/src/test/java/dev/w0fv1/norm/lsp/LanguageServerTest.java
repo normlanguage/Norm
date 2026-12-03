@@ -175,6 +175,61 @@ final class LanguageServerTest {
   }
 
   @Test
+  void concurrentClosesWaitForInputPublicationWithoutHoldingWatchLock() throws Exception {
+    var workspace = new dev.w0fv1.norm.workspace.Workspace(environment);
+    var server = new LanguageServer(workspace);
+    var testThread = Thread.currentThread();
+    var publishing = new CompletableFuture<Void>();
+    var release = new CompletableFuture<Void>();
+    workspace.onInputs(inputs -> {
+      if (Thread.currentThread() == testThread) return;
+      publishing.complete(null);
+      release.join();
+      server.initialized(new org.eclipse.lsp4j.InitializedParams());
+    });
+    workspace.update("untitled:close-test.norm", 1, "Void main() {}");
+
+    var first = new CompletableFuture<Void>();
+    var second = new CompletableFuture<Void>();
+    var firstCloser =
+        Thread.ofVirtual()
+            .unstarted(() -> {
+              server.close();
+              first.complete(null);
+            });
+    try {
+      publishing.get(15, java.util.concurrent.TimeUnit.SECONDS);
+      firstCloser.start();
+      boolean draining = false;
+      long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+      while (System.nanoTime() < deadline) {
+        if (java.util.Arrays.stream(firstCloser.getStackTrace())
+            .anyMatch(frame ->
+                frame.getClassName().equals("java.util.concurrent.ExecutorService")
+                    && frame.getMethodName().equals("close"))) {
+          draining = true;
+          break;
+        }
+        Thread.sleep(5);
+      }
+      assertTrue(draining, "First close must await the publication executor");
+      var secondStarted = new CompletableFuture<Void>();
+      Thread.startVirtualThread(() -> {
+        secondStarted.complete(null);
+        server.close();
+        second.complete(null);
+      });
+      secondStarted.get(5, java.util.concurrent.TimeUnit.SECONDS);
+      org.junit.jupiter.api.Assertions.assertThrows(
+          java.util.concurrent.TimeoutException.class,
+          () -> second.get(100, java.util.concurrent.TimeUnit.MILLISECONDS));
+    } finally {
+      release.complete(null);
+    }
+    CompletableFuture.allOf(first, second).get(5, java.util.concurrent.TimeUnit.SECONDS);
+  }
+
+  @Test
   void offersRunCommandsForAnnotatedTestDeclarations() throws Exception {
     LanguageServer server = server();
     server.connect(new RecordingClient());
