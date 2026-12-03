@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { releaseTargets, releaseVersion } from '../../../compiler/scripts/release-model.mjs';
 import {
+  sharedRuntimeJars,
   stageCliBundle,
   targetLauncher,
   targetRuntimeJava,
@@ -96,6 +97,17 @@ try {
   assert.deepEqual(stageCliBundle(binaries, extension, 'linux-x64'), [join(extension, 'bin', 'linux-x64', 'norm')]);
   assert.equal(existsSync(join(extension, 'bin', 'win32-x64')), false);
   assert.throws(() => stageCliBundle(binaries, extension, 'unknown'), /Unsupported release target/);
+  const sources = releaseTargets.map(({ target }) => join(binaries, `runtime-${target}`, 'norm'));
+  for (const source of sources) {
+    writeFileSync(join(source, 'lib', 'common.jar'), 'common');
+    writeFileSync(join(source, 'lib', 'README.txt'), 'same');
+  }
+  writeFileSync(join(sources[0], 'lib', 'platform-only.jar'), 'different');
+  assert.deepEqual(sharedRuntimeJars(sources), ['common.jar']);
+  assert.deepEqual(sharedRuntimeJars(sources.slice(0, 1)), []);
+  const singlePlatform = stageCliBundle(binaries, extension, 'linux-x64')[0];
+  assert.ok(existsSync(join(singlePlatform, 'lib', 'common.jar')));
+  assert.equal(existsSync(join(extension, 'bin', 'shared')), false);
   assert.ok(existsSync(join(extension, 'bin', 'linux-x64', targetRuntimeJava('linux-x64'))));
   if (process.platform !== 'win32') {
     assert.notEqual(statSync(join(extension, 'bin', 'linux-x64', targetRuntimeJava('linux-x64'))).mode & 0o111, 0);
