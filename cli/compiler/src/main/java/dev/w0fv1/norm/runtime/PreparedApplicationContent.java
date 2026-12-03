@@ -19,6 +19,8 @@ public record PreparedApplicationContent(
     Map<String, byte[]> classes,
     List<FileSnapshot> dependencies,
     List<String> moduleRoots) {
+  private static final String CLASSES = "classes";
+
   public PreparedApplicationContent {
     classes = Map.copyOf(classes);
     dependencies = List.copyOf(dependencies);
@@ -34,14 +36,14 @@ public record PreparedApplicationContent(
 
   public PreparedApplication application() {
     var paths = new ArrayList<String>();
-    paths.add("classes");
+    if (!classes.isEmpty()) paths.add(CLASSES);
     paths.addAll(dependencyFiles().keySet());
     return new PreparedApplication(program, paths, moduleRoots);
   }
 
   public DirectoryArtifactCache.Lease acquire(DirectoryArtifactCache cache) throws IOException {
     var files = new TreeMap<String, Sha256Digest>();
-    classes.forEach((name, bytes) -> files.put("classes/" + name, Sha256Digest.compute(bytes)));
+    classes.forEach((name, bytes) -> files.put(CLASSES + "/" + name, Sha256Digest.compute(bytes)));
     dependencyFiles().forEach((name, snapshot) -> files.put(name, snapshot.content()));
     var identity = new CanonicalWriter().writeTag("application-assets-1").writeInt(files.size());
     files.forEach((name, digest) -> identity.writeString(name).writeString(digest.value()));
@@ -59,8 +61,8 @@ public record PreparedApplicationContent(
   }
 
   public PreparedApplication prepare(Path directory) throws IOException {
-    Path root = directory.toAbsolutePath().normalize();
-    Path classRoot = Files.createDirectories(root.resolve("classes"));
+    Path root = Files.createDirectories(directory.toAbsolutePath().normalize());
+    Path classRoot = root.resolve(CLASSES);
     for (var entry : classes.entrySet()) {
       Path target = classRoot.resolve(entry.getKey()).normalize();
       if (!target.startsWith(classRoot))

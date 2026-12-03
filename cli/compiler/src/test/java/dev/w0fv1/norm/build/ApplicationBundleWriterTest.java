@@ -11,10 +11,37 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 final class ApplicationBundleWriterTest {
+  @Test
+  void executesFileOnlyBundleWithoutClasses(@TempDir Path root) throws Exception {
+    Path entry = Files.writeString(root.resolve("main.norm"), "Void main() { printLine(42) }");
+    Path archive = root.resolve("application.zip");
+    try (var runner = ApplicationRunner.open(ProjectEnvironment.bootstrap(new NormRuntime()));
+        var compiled = runner.compileApplication(entry)) {
+      assertTrue(compiled.result().isSuccess(), compiled.result().diagnostics().toString());
+      new ApplicationBundleWriter().write(compiled.application().orElseThrow(), archive);
+    }
+
+    Path bundle = Files.createDirectory(root.resolve("delivery"));
+    try (var input = new ZipInputStream(Files.newInputStream(archive))) {
+      ZipEntry file;
+      while ((file = input.getNextEntry()) != null) {
+        Path target = bundle.resolve(file.getName());
+        Files.createDirectories(target.getParent());
+        Files.copy(input, target);
+      }
+    }
+
+    var output = new StringWriter();
+    PreparedApplication.read(bundle).execute(bundle, ExecutionContext.of(new PrintWriter(output)));
+    assertEquals("42" + System.lineSeparator(), output.toString());
+  }
+
   @Test
   void bundlesCompiledDependenciesAndCapturedResources(@TempDir Path root) throws Exception {
     Path app = Files.createDirectories(root.resolve("app"));
