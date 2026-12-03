@@ -85,16 +85,23 @@ final class RuntimeText {
   }
 
   static String sliceGraphemes(String value, int start, int end, Node location) {
-    List<java.util.regex.MatchResult> matches = GRAPHEME.matcher(value).results().toList();
-    int from = checkedTextIndex(start, matches.size(), "grapheme", location);
-    int to = checkedTextIndex(end, matches.size(), "grapheme", location);
-    if (from > to) {
+    var matcher = GRAPHEME.matcher(value);
+    int limit = start < 0 || end < 0 ? Integer.MAX_VALUE : Math.max(start, end);
+    int matched = 0;
+    int fromOffset = 0;
+    int lastOffset = 0;
+    while (matched < limit && matcher.find()) {
+      matched++;
+      lastOffset = matcher.end();
+      if (matched == start) fromOffset = lastOffset;
+    }
+    checkedTextIndex(start, matched, "grapheme", location);
+    checkedTextIndex(end, matched, "grapheme", location);
+    if (start > end) {
       throw new NormGuestException(
           RuntimeErrorCode.INDEX_OUT_OF_BOUNDS, "grapheme slice start exceeds end", location);
     }
-    int fromOffset = from == matches.size() ? value.length() : matches.get(from).start();
-    int toOffset = to == matches.size() ? value.length() : matches.get(to).start();
-    return value.substring(fromOffset, toOffset);
+    return value.substring(fromOffset, lastOffset);
   }
 
   static String replaceFirst(String value, String target, String replacement, Node location) {
