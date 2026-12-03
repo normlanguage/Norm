@@ -52,6 +52,18 @@ final class CanonicalWriterTest {
   }
 
   @Test
+  void writesOnlyTheEncodedRangeAndLeavesTheWriterUntouchedOnFailure() {
+    String text = "é😀".repeat(100);
+    var writer = new CanonicalWriter().writeTag("before");
+    assertThrows(IllegalArgumentException.class, () -> writer.writeString(text + "\ud800"));
+    writer.writeTag(text).writeBoolean(true);
+
+    assertEquals(
+        "01000000066265666f72650100000258" + "c3a9f09f9880".repeat(100) + "0201",
+        HexFormat.of().formatHex(writer.toByteArray()));
+  }
+
+  @Test
   void defensivelyCopiesByteInputsAndOutputs() {
     byte[] source = {1, 2, 3};
     CanonicalWriter writer = new CanonicalWriter().writeBytes(source);
