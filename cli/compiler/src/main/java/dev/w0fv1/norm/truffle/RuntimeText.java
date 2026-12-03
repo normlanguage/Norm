@@ -35,10 +35,13 @@ final class RuntimeText {
   }
 
   static ArrayValue codePoints(String value) {
-    CoreType type = arrayType(CoreType.CODE_POINT);
-    List<Object> values =
-        value.codePoints().mapToObj(CodePointValue::new).map(item -> (Object) item).toList();
-    return new ArrayValue(type, new ArrayList<>(values));
+    List<Object> values = new ArrayList<>(codePointSize(value));
+    for (int offset = 0; offset < value.length(); ) {
+      int point = value.codePointAt(offset);
+      values.add(new CodePointValue(point));
+      offset += Character.charCount(point);
+    }
+    return new ArrayValue(arrayType(CoreType.CODE_POINT), values);
   }
 
   static ArrayValue graphemes(String value) {
