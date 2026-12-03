@@ -121,15 +121,15 @@ final class DeclarationCatalog {
   }
 
   Syntax.AggregateDecl resolveAggregate(SemanticType type) {
-    return resolve(type, aggregates);
+    return aggregates.get(type.identity());
   }
 
   Syntax.EnumDecl resolveEnum(SemanticType type) {
-    return resolve(type, enums);
+    return enums.get(type.identity());
   }
 
   Syntax.InterfaceDecl resolveInterface(SemanticType type) {
-    return resolve(type, interfaces);
+    return interfaces.get(type.identity());
   }
 
   Syntax.AggregateDecl resolveAnnotation(SemanticType type) {
@@ -252,30 +252,6 @@ final class DeclarationCatalog {
       if (!imported.localName().equals(name)) continue;
       T declaration = declarations.get(imported.qualifiedName());
       return declaration != null && canImport(program, declaration) ? declaration : null;
-    }
-    return null;
-  }
-
-  private <T> T resolve(SemanticType type, Map<String, T> declarations) {
-    for (T candidate : declarations.values()) {
-      Syntax.Program owner = owners.get(candidate);
-      String name;
-      Syntax.Visibility visibility;
-      if (candidate instanceof Syntax.AggregateDecl declaration) {
-        name = declaration.name();
-        visibility = declaration.visibility();
-      } else if (candidate instanceof Syntax.EnumDecl declaration) {
-        name = declaration.name();
-        visibility = declaration.visibility();
-      } else if (candidate instanceof Syntax.InterfaceDecl declaration) {
-        name = declaration.name();
-        visibility = declaration.visibility();
-      } else {
-        throw new IllegalStateException("unsupported declaration kind");
-      }
-      String identity = qualified(owner.packageName(), name);
-      if (visibility == Syntax.Visibility.PRIVATE) identity = localIdentity(identity, owner);
-      if (identity.equals(type.identity())) return candidate;
     }
     return null;
   }
